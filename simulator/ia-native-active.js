@@ -1,0 +1,109 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {performance} = require('node:perf_hooks');
+
+const sourceDir = path.resolve(process.argv[2] || 'incremental-adventures');
+const savePath = path.resolve(process.argv[3] || 'save.txt');
+const hoursList = process.argv.slice(4).map(Number);
+const step = Number(process.env.STEP || 50);
+if (!(step > 0) || !Number.isFinite(step)) throw new Error('STEP must be a positive finite number');
+if (hoursList.some(h => !Number.isFinite(h) || h < 0)) throw new Error('Hours must be finite nonnegative numbers');
+
+const noop = () => {};
+const element = new Proxy(function() {}, {
+  get(target, key) {
+    if (key === 'length') return 0;
+    if (key === 'style' || key === 'classList') return element;
+    if (key === 'value' || key === 'innerHTML' || key === 'textContent') return '';
+    if (key === Symbol.toPrimitive) return () => '';
+    return element;
+  },
+  apply() { return element; },
+  set() { return true; }
+});
+const battlefield = {style: {display: ''}};
+const timers = [];
+const context = vm.createContext(vm.constants.DONT_CONTEXTIFY);
+Object.assign(context, {
+  console: { ...console, log: console.log.bind(console) },
+  atob, btoa, TextEncoder, TextDecoder,
+  document: {
+    getElementById: id => id === 'battlefield-screen' ? battlefield : element,
+    querySelector: () => element,
+    querySelectorAll: () => [],
+    getElementsByClassName: () => [],
+    getElementsByTagName: () => [],
+    addEventListener: noop,
+    createElement: () => element,
+    body: element
+  },
+  navigator: {userAgent: 'node'},
+  location: {href: 'https://example.com', hostname: 'example.com'},
+  localStorage: {getItem: () => null, setItem: noop, removeItem: noop},
+  setInterval: (f, t) => { timers.push([f, t]); return timers.length; },
+  setTimeout: (f, t) => { timers.push([f, t]); return timers.length; },
+  clearInterval: noop, clearTimeout: noop, addEventListener: noop,
+  performance, Date, Math
+});
+context.window = context;
+context.self = context;
+
+for (const filename of ['lodash.min.js', 'break_eternity.min.js', 'aes.js', 'gniller-min.js']) {
+  let code = fs.readFileSync(path.join(sourceDir, filename), 'utf8');
+  if (filename === 'break_eternity.min.js' && process.env.FAST !== '0') {
+    code = code.replace(
+      'return null!=r&&"undefined"!=typeof Symbol&&r[Symbol.hasInstance]?!!r[Symbol.hasInstance](t):t instanceof r',
+      'return t instanceof r'
+    );
+  }
+  vm.runInContext(code, context, {filename, timeout: 5000});
+}
+
+let raw = fs.readFileSync(savePath, 'utf8');
+raw = raw.replace(/([^,\s\[{])\n(\s*)(?=[\["\d-])/g, '$1,\n$2');
+context.input = vm.runInContext('(' + raw + ')', context, {timeout: 5000});
+context.localStorage.getItem = key => key === 'game' ? JSON.stringify(context.input) : null;
+context.Date = class extends Date {
+  constructor(...args) { super(...(args.length ? args : [context.input.lastTimeStamp])); }
+  static now() { return context.input.lastTimeStamp; }
+};
+vm.runInContext('a0_0x590426()', context, {timeout: 10000});
+vm.runInContext(
+  'var kongregate={stats:{submit:()=>{}},services:{isGuest:()=>true}};' +
+  'var virtualNow=a0_0x4acd01.lastTimeStamp;a0_0x3ae7dd=()=>virtualNow;',
+  context
+);
+
+const snapshot = () => vm.runInContext(
+  '({clock:a0_0x4acd01.tickClock,' +
+  'floor:String(a0_0x4acd01.floor),' +
+  'PL:a0_0x4acd01.prestige.length,' +
+  'AP:getAvailableAscensionPoints().map(String),' +
+  'ascension:a0_0x4acd01.ascension.map(a=>[String(a[0]),String(a[1]),a[9]])})',
+  context
+);
+if (process.env.UI === '0') vm.runInContext('a0_0x4b9c79=()=>{};', context);
+if (process.env.SAVE === '0') vm.runInContext('a0_0x576579=()=>{a0_0x48cd60=virtualNow;}', context);
+if (process.env.RENDER === '0') vm.runInContext('renderNumber=()=>"";', context);
+battlefield.style.display = vm.runInContext("a0_0x50e7('0x149')", context);
+
+const start = performance.now();
+console.log('BENCH', JSON.stringify({hours: 0, state: snapshot()}));
+let elapsed = 0;
+for (const hours of hoursList) {
+  const target = Math.round(hours * 3600000 / step);
+  while (elapsed < target) {
+    const n = Math.min(1000, target - elapsed);
+    vm.runInContext(
+      'for(let j=0;j<' + n + ';j++){virtualNow+=' + step + ';a0_0x386f93()}',
+      context,
+      {timeout: 60000}
+    );
+    elapsed += n;
+  }
+  console.log('BENCH', JSON.stringify({
+    hours, step, wallSeconds: (performance.now() - start) / 1000, state: snapshot()
+  }));
+}
