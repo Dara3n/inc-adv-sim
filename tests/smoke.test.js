@@ -81,3 +81,22 @@ test('hoisted prestige calculation matches complete state', {skip: !fixturesAvai
   };
   assert.equal(run(true),run(false));
 });
+
+
+test('prestige same-timestamp cache preserves full save state', {skip: !fixturesAvailable && 'requires local save.txt and game source files'}, () => {
+  const run = enabled => {
+    const result = spawnSync(process.execPath, [engine, gameDir, save, '0.5'], {
+      cwd: base, encoding: 'utf8', timeout: 120000,
+      env: {
+        ...process.env, UI: '0', SAVE: '0', STEP: '1000',
+        LITERALS: '1', HOIST: '1', HASH: '1', CACHE_PRESTIGE: enabled ? '1' : '0'
+      }
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const entries = result.stdout.split(/\r?\n/)
+      .filter(s => s.startsWith('BENCH ')).map(s => JSON.parse(s.slice(6)));
+    assert.equal(entries.length, 2);
+    return entries.at(-1).stateSHA256;
+  };
+  assert.equal(run(true), run(false));
+});
