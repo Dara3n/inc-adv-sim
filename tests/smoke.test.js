@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -99,4 +99,27 @@ test('prestige same-timestamp cache preserves full save state', {skip: !fixtures
     return entries.at(-1).stateSHA256;
   };
   assert.equal(run(true), run(false));
+});
+
+
+test('state diff distinguishes telemetry from gameplay', () => {
+  const os = require('node:os');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ia-diff-'));
+  const aFile = path.join(temp,'a.json');
+  const bFile = path.join(temp,'b.json');
+  const script = path.join(base,'tools','diff-state.js');
+  try {
+    fs.writeFileSync(aFile,JSON.stringify({stats:[1],combatLog:['a'],ascension:[[10]]}));
+    fs.writeFileSync(bFile,JSON.stringify({stats:[2],combatLog:['b'],ascension:[[10]]}));
+    let run=spawnSync(process.execPath,[script,aFile,bFile],{encoding:'utf8'});
+    assert.equal(run.status,1,run.stderr);
+    assert.match(run.stdout,/Different fields: 2/);
+    run=spawnSync(process.execPath,[script,aFile,bFile,'--ignore-telemetry'],{encoding:'utf8'});
+    assert.equal(run.status,0,run.stderr);
+    assert.match(run.stdout,/Different fields: 0/);
+    fs.writeFileSync(bFile,JSON.stringify({stats:[2],combatLog:['b'],ascension:[[11]]}));
+    run=spawnSync(process.execPath,[script,aFile,bFile,'--ignore-telemetry'],{encoding:'utf8'});
+    assert.equal(run.status,1,run.stderr);
+    assert.match(run.stdout,/\$\.ascension\[0\]\[0\]/);
+  } finally { fs.rmSync(temp,{recursive:true,force:true}); }
 });
