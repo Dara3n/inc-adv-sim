@@ -182,6 +182,14 @@ if (process.env.CACHE_ASCENSION_FAST === '1') {
         return _ascensionCache.value;
       }
       _ascensionCache.misses++;
+      // Capture the pre-call key: the original query itself has side effects.
+      const snapshotBeforeCall = {
+        clock: state.tickClock, plen: state.prestige?.length || 0,
+        level: _ascPart(state.level),
+        highest: _ascPart(state.highestAscensionLevel),
+        recovery: state.finishedAscensionRecovery || false,
+        asc: asc ? asc.map(a => [_ascPart(a[0]), _ascPart(a[1]), a[9]]) : []
+      };
       const updater = a0_0xe80cf6;
       const effects = [];
       a0_0xe80cf6 = (stat, value) => {
@@ -191,13 +199,7 @@ if (process.env.CACHE_ASCENSION_FAST === '1') {
       let value;
       try { value = _originalAscensionPoints(); }
       finally { a0_0xe80cf6 = updater; }
-      _ascensionCache.snapshot = {
-        clock: state.tickClock, plen: state.prestige?.length || 0,
-        level: _ascPart(state.level),
-        highest: _ascPart(state.highestAscensionLevel),
-        recovery: state.finishedAscensionRecovery || false,
-        asc: asc ? asc.map(a => [_ascPart(a[0]), _ascPart(a[1]), a[9]]) : []
-      };
+      _ascensionCache.snapshot = snapshotBeforeCall;
       _ascensionCache.value = value;
       _ascensionCache.effects = effects;
       return value;
