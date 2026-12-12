@@ -93,3 +93,22 @@ HOURS=0.5 REPEATS=3 node tools/compare-decimal.js
 ```
 
 El script ejecuta A/B de forma alterna, informa la mediana de tiempo real y verifica que los resúmenes de estado coincidan. No es una prueba de equivalencia de todo el savefile. El modo de referencia sigue siendo `FAST=1` (por defecto).
+
+
+## Validación criptográfica del estado completo
+
+La comparación de AP y Prestige Layers es insuficiente: dos motores pueden coincidir en estos indicadores y diferir en otras partes de la partida. Activar `HASH=1` añade el SHA-256 de `JSON.stringify(a0_0x4acd01)` a cada medición:
+
+```bash
+UI=0 SAVE=0 STEP=1000 LITERALS=0 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 0.5
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 0.5
+```
+
+Ambas ejecuciones deben dar el mismo `stateSHA256` para el mismo punto temporal. El hash **no** incluye estado fuera de `a0_0x4acd01`, como variables globales temporales o el estado oculto del generador aleatorio, por lo que tampoco demuestra equivalencia universal. Para benchmarks de velocidad deja `HASH` sin configurar (el hash añade tiempo de serialización al punto de medición).
+
+### Experimentos descartados
+
+- Sustituir `new Decimal(x)` por `Decimal.fromValue_noAlloc(x)` produjo estados SHA-256 idénticos a los 30 minutos y a las 3 horas, pero no aceleró de forma reproducible la prueba más larga.
+- Memorizar `getPrestigePointsFromStatUpgrades` por identidad de `Decimal` acertó en muchos valores repetidos, pero la búsqueda y la invalidación consumieron casi todo el ahorro de potencias; no se activa por defecto.
