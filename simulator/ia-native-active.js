@@ -131,7 +131,20 @@ const benchRecord = (record) => ({
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {})
 });
 
+// Optional full serialized state dump, intended for debugging state divergence.
+// DUMP_STATE=/path/file.json writes one file at each checkpoint, using
+// .<hours>.json suffix when more than one checkpoint is requested.
+const dumpState = hours => {
+  if (!process.env.DUMP_STATE) return;
+  const destination = path.resolve(process.env.DUMP_STATE);
+  const suffix = hoursList.length > 1 ? '.' + hours + '.json' : '';
+  const filename = suffix ? destination.replace(/\\.json$/i, '') + suffix : destination;
+  const data = vm.runInContext('JSON.stringify(a0_0x4acd01)', context);
+  fs.writeFileSync(filename, data + '\\n');
+};
+
 const start = performance.now();
+dumpState(0);
 console.log('BENCH', JSON.stringify(benchRecord({hours: 0, state: snapshot()})));
 let elapsed = 0;
 for (const hours of hoursList) {
@@ -145,6 +158,7 @@ for (const hours of hoursList) {
     );
     elapsed += n;
   }
+  dumpState(hours);
   console.log('BENCH', JSON.stringify(benchRecord({
     hours, step, wallSeconds: (performance.now() - start) / 1000, state: snapshot()
   })));
