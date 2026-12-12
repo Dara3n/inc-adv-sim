@@ -136,3 +136,26 @@ UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 HASH=1 node simulator/ia-native-active.
 En dos pares de pruebas locales de una hora (Node 22, `STEP=1000`), la referencia tardó 6,67–6,74 s frente a 5,70–5,83 s con `HOIST=1`. Los SHA-256 del estado completo coincidieron en ambos pares. **No se ha comprobado todavía la equivalencia durante días de progreso**. La opción queda desactivada por defecto.
 
 Para pruebas de velocidad elimina `HASH=1`: serializar el estado completo puede afectar a las cifras, aunque no suele hacerlo significativamente en simulaciones largas.
+
+
+## Optimización experimental: caché intratick de puntos de prestigio
+
+`getAvailablePrestigePoints` se invoca varias veces en el mismo instante virtual. Con `CACHE_PRESTIGE=1`, el simulador memoriza **únicamente el último resultado**, mediante una clave que incluye el instante, argumento, nivel y número de Prestige Layers. No conserva resultados entre instantes virtuales distintos.
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 CACHE_PRESTIGE=1 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 1
+```
+
+Para comparar automáticamente rendimiento y hash completo:
+
+```bash
+HOURS=0.5 REPEATS=3 node tools/compare-cache.js
+```
+
+**Referencia local (Node 22, desde el mismo savefile):** 6 horas simuladas, 32,97 s sin caché frente a 26,91 s con caché (**18,4 % de ahorro**); hashes SHA-256 de `a0_0x4acd01` idénticos. También coincidieron durante tres horas (18,81 s frente a 14,80 s). La prueba de 30 minutos está incorporada en `tests/smoke.test.js`.
+
+**Limitación:** la clave no incluye todos los campos mutables de la partida. Aunque los hashes coinciden en los ensayos realizados, no podemos garantizar que todas las combinaciones de automatizaciones y compras sean equivalentes. Por eso sigue siendo opcional y debe desactivarse al hacer validaciones finales de estrategias.
