@@ -162,12 +162,20 @@ battlefield.style.display = vm.runInContext("a0_0x50e7('0x149')", context);
 
 // Optional SHA-256 of the entire serialized save state (not only the displayed KPIs).
 // HASH=1 is intended for regression checking, not timed performance runs.
-const stateHash = () => createHash('sha256')
-  .update(vm.runInContext('JSON.stringify(a0_0x4acd01)', context))
-  .digest('hex');
-const benchRecord = (record) => ({
+const serializedState = () => vm.runInContext('JSON.stringify(a0_0x4acd01)', context);
+const hashText = text => createHash('sha256').update(text).digest('hex');
+const stateHash = () => hashText(serializedState());
+// A semantic comparison that excludes only formatted combat-log messages.
+// This is *not* full equivalence: the combat log is part of the persisted save.
+const coreStateHash = () => {
+  const state = JSON.parse(serializedState());
+  delete state.combatLog;
+  return hashText(JSON.stringify(state));
+};
+const benchRecord = record => ({
   ...record,
-  ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {})
+  ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
+  ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
