@@ -59,6 +59,13 @@ for (const filename of ['lodash.min.js', 'break_eternity.min.js', 'aes.js', game
       'return t instanceof r'
     );
   }
+  if (filename === 'break_eternity.min.js' && process.env.FAST === '2') {
+    // Experimental: reorder constructor type checks (not enabled by default).
+    const before = '_instanceof(t,h)?this.fromDecimal(t):"number"==typeof t?this.fromNumber(t):"string"==typeof t?this.fromString(t)';
+    const after = '"number"==typeof t?this.fromNumber(t):t instanceof h?this.fromDecimal(t):"string"==typeof t?this.fromString(t)';
+    if (!code.includes(before)) throw new Error('Unsupported Decimal library version');
+    code = code.replace(before, after);
+  }
   try {
     vm.runInContext(code, context, {filename: 'game-module.js', timeout: 5000});
   } catch (error) {
