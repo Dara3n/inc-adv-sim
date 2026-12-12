@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {performance} = require('node:perf_hooks');
+const {createHash} = require('node:crypto');
 
 const sourceDir = path.resolve(process.argv[2] || 'incremental-adventures');
 const savePath = path.resolve(process.argv[3] || 'save.txt');
@@ -103,8 +104,18 @@ if (process.env.SAVE === '0') vm.runInContext('a0_0x576579=()=>{a0_0x48cd60=virt
 if (process.env.RENDER === '0') vm.runInContext('renderNumber=()=>"";', context);
 battlefield.style.display = vm.runInContext("a0_0x50e7('0x149')", context);
 
+// Optional SHA-256 of the entire serialized save state (not only the displayed KPIs).
+// HASH=1 is intended for regression checking, not timed performance runs.
+const stateHash = () => createHash('sha256')
+  .update(vm.runInContext('JSON.stringify(a0_0x4acd01)', context))
+  .digest('hex');
+const benchRecord = (record) => ({
+  ...record,
+  ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {})
+});
+
 const start = performance.now();
-console.log('BENCH', JSON.stringify({hours: 0, state: snapshot()}));
+console.log('BENCH', JSON.stringify(benchRecord({hours: 0, state: snapshot()})));
 let elapsed = 0;
 for (const hours of hoursList) {
   const target = Math.round(hours * 3600000 / step);
@@ -117,7 +128,7 @@ for (const hours of hoursList) {
     );
     elapsed += n;
   }
-  console.log('BENCH', JSON.stringify({
+  console.log('BENCH', JSON.stringify(benchRecord({
     hours, step, wallSeconds: (performance.now() - start) / 1000, state: snapshot()
-  }));
+  })));
 }
