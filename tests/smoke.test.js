@@ -1,0 +1,34 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+
+const base = path.resolve(__dirname, '..');
+const gameDir = path.join(base, 'incremental-adventures');
+const save = path.join(base, 'save.txt');
+const engine = path.join(base, 'simulator', 'ia-native-active.js');
+const required = ['lodash.min.js', 'break_eternity.min.js', 'aes.js', 'gniller-min.js'];
+const fixturesAvailable = fs.existsSync(save) && required.every(file => fs.existsSync(path.join(gameDir, file)));
+
+test('simulator parses as valid JavaScript', () => {
+  const result = spawnSync(process.execPath, ['--check', engine], {encoding: 'utf8'});
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('headless smoke test emits BENCH state', {skip: !fixturesAvailable && 'requires local save.txt and game source files'}, () => {
+  const result = spawnSync(process.execPath, [engine, gameDir, save, '0.001'], {
+    cwd: base,
+    env: {...process.env, UI: '0', SAVE: '0', STEP: '1000'},
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const benches = result.stdout.split(/\r?\n/).filter(line => line.startsWith('BENCH ')).map(line => JSON.parse(line.slice(6)));
+  assert.equal(benches.length, 2);
+  assert.equal(benches[0].hours, 0);
+  assert.equal(benches[1].hours, 0.001);
+  assert.equal(benches[0].state.AP.length, 5);
+  assert.ok(benches[1].state.PL >= benches[0].state.PL);
+});
