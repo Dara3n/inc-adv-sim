@@ -59,7 +59,13 @@ for (const filename of ['lodash.min.js', 'break_eternity.min.js', 'aes.js', game
       'return t instanceof r'
     );
   }
-  vm.runInContext(code, context, {filename, timeout: 5000});
+  try {
+    vm.runInContext(code, context, {filename: 'game-module.js', timeout: 5000});
+  } catch (error) {
+    // A minified source is a single enormous line: printing its stack floods the terminal.
+    console.error('ENGINE LOAD ERROR (' + filename + '): ' + error.message);
+    process.exit(1);
+  }
 }
 
 let raw = fs.readFileSync(savePath, 'utf8');
