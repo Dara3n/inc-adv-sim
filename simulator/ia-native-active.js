@@ -91,6 +91,23 @@ vm.runInContext(
   context
 );
 
+// Experimental same-timestamp prestige cache. Check the full state hash when testing.
+// This is not a general memoization: it assumes repeated calls during a tick
+// have identical prestige inputs. The cache holds only the latest result.
+if (process.env.CACHE_PRESTIGE === '1') {
+  vm.runInContext(`var _originalPrestige=getAvailablePrestigePoints;
+    var _prestigeCache={key:null,value:null,hits:0,misses:0};
+    getAvailablePrestigePoints=function(arg=false){
+      const p=a0_0x4acd01.prestige;
+      const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0);
+      if(_prestigeCache.key===key){_prestigeCache.hits++;return _prestigeCache.value;}
+      _prestigeCache.misses++;
+      const value=_originalPrestige(arg);
+      _prestigeCache.key=key;_prestigeCache.value=value;
+      return value;
+    };`, context);
+}
+
 const snapshot = () => vm.runInContext(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
