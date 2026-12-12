@@ -4,18 +4,19 @@ const fs = require('node:fs');
 const {createHash} = require('node:crypto');
 
 function usage() {
-  console.error('Uso: node tools/diff-state.js baseline.json candidate.json [--ignore-telemetry] [--max=30]');
+  console.error('Uso: node tools/diff-state.js baseline.json candidate.json [--ignore-telemetry | --ignore-combat-log] [--max=30]');
   process.exit(2);
 }
 const [aFile,bFile,...flags] = process.argv.slice(2);
 if (!aFile || !bFile) usage();
 const ignoreTelemetry = flags.includes('--ignore-telemetry');
+const ignoreCombatLog = flags.includes('--ignore-combat-log');
 const maxFlag = flags.find(s => s.startsWith('--max='));
 const max = maxFlag ? Number(maxFlag.slice(6)) : 30;
 if (!Number.isInteger(max) || max < 1 || max > 500) usage();
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const hash = data => createHash('sha256').update(data).digest('hex');
-const omitted = new Set(ignoreTelemetry ? ['stats','combatLog'] : []);
+const omitted = new Set(ignoreTelemetry ? ['stats','combatLog'] : ignoreCombatLog ? ['combatLog'] : []);
 let count=0;
 const report = (path, a, b) => {
   count++;
@@ -52,7 +53,7 @@ try {
   console.log('SHA256 (file B):',hash(JSON.stringify(b)));
   compare(a,b,'$');
   console.log('Different fields:',count, '| printed:',Math.min(max,count),
-    '| ignore telemetry:',ignoreTelemetry);
+    '| ignored root fields:',[...omitted].join(',')||'(none)');
   if(count > max) console.log('…',count-max,'additional differences omitted');
   if(count) process.exitCode = 1;
 } catch(error) {
