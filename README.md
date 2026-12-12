@@ -245,3 +245,46 @@ HOURS=6 CHECKPOINT=0.25 STEP_A=1000 STEP_B=2000 \
 ```
 
 El programa está diseñado para comparar **errores observados**, no garantizar una cota teórica de error. Una divergencia puede aparecer antes que el primer checkpoint divergente. Los propios checkpoints consultan los AP, lo que en el motor original tiene efectos secundarios: compara trayectorias con **idénticos checkpoints** y evita extrapolar automáticamente las conclusiones a una ejecución continua sin esas consultas. En números extremadamente grandes, el cálculo de diferencias relativas puede no ser representable como `Number` y aparecer como `n/a`; no se considera igualdad por ese motivo.
+
+
+## Tabla de exponentes por Prestige Layer (SCALE=1)
+
+Una segunda fórmula dentro de `getAvailablePrestigePoints` calcula repetidamente el mismo exponente corrector por capa:
+
+```js
+let scale = base.pow(a0_0x46929f(layer).sqrt());
+if (scale.cmp(0.8)>0) scale = new Decimal(0.8);
+scale = scale.pow(hoistPow);
+```
+
+El resultado **depende de la capa y de tres modificadores de ascensión**; no depende del volumen de Prestige Points acumulados. `tools/prestige-scales.js` crea `gniller-scale.js` a partir de `gniller-denom.js`, conservando las ramas y la aritmética original. La caché se invalida si cambian los modificadores. `SCALE=1` selecciona la versión generada; implica que ya hemos generado `LITERALS`, `HOIST` y `DENOM`.
+
+En pruebas locales de una y seis horas desde la partida de referencia, `DENOM=1` necesitó 5,53 s y 29,25 s; `SCALE=1` necesitó **4,75 s y 25,44 s**, respectivamente. Los hashes completos coincidieron en ambos casos. Son medidas orientativas en el entorno de desarrollo y la optimización es todavía experimental.
+
+Para probarla en tu equipo (todos los comandos en un solo bloque):
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node --test tests/smoke.test.js
+
+# Referencia con tabla de denominadores
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=1 SCALE=0 \
+CACHE_PRESTIGE=0 CACHE_ASCENSION=0 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+
+# También tabla de exponentes; los hashes deberían coincidir
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=1 SCALE=1 \
+CACHE_PRESTIGE=0 CACHE_ASCENSION=0 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+
+# Tercera variante: combinar ambas tablas y las dos cachés de consultas
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=1 SCALE=1 \
+CACHE_PRESTIGE=1 CACHE_ASCENSION=1 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+```
+
+**Precaución:** en la última variante no se ha confirmado todavía la equivalencia del estado completo después de seis horas; es una prueba de integración, no una optimización exacta demostrada en todas las configuraciones.
