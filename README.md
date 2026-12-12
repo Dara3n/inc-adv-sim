@@ -288,3 +288,33 @@ CACHE_PRESTIGE=1 CACHE_ASCENSION=1 HASH=1 \
 ```
 
 **Precaución:** en la última variante no se ha confirmado todavía la equivalencia del estado completo después de seis horas; es una prueba de integración, no una optimización exacta demostrada en todas las configuraciones.
+
+
+## Modo headless sin formateo de números (RENDER=0)
+
+Una parte significativa del tiempo de ejecución se consume en `renderNumber`, que convierte grandes `Decimal` en cadenas para mensajes HTML y `combatLog`. Cuando no hay interfaz, podemos desactivar únicamente ese formateo con `RENDER=0`. **Esto no conserva el savefile completo**: los mensajes del `combatLog` dejan de incluir algunas cantidades. No es apropiado si quieres leer o exportar el registro de combate.
+
+La variable `HASH_CORE=1` añade `coreSHA256`, el hash SHA-256 de `a0_0x4acd01` **excluyendo solo `combatLog`**, sin descartar estadísticas ni ningún otro campo. `HASH=1` sigue midiendo el estado completo. Para comparar diferencias campo a campo usa `node tools/diff-state.js <A.json> <B.json> --ignore-combat-log` (solo ignora el registro, NO las estadísticas).
+
+**Resultados locales con ambas cachés y las dos tablas activas:** seis horas: 17,86 s → **14,34 s** (~19,7 % menos). Doce horas: 34,58 s → **31,45 s** (~9,1 % menos). En ambas pruebas el único campo raíz diferente fue `combatLog`: todos los demás campos persistentes coincidieron. Esto apoya su uso para optimización de estrategias, pero no es una prueba de equivalencia universal.
+
+Comandos completos:
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node --test tests/smoke.test.js
+
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=1 SCALE=1 \
+CACHE_PRESTIGE=1 CACHE_ASCENSION=1 RENDER=1 HASH=1 HASH_CORE=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=1 SCALE=1 \
+CACHE_PRESTIGE=1 CACHE_ASCENSION=1 RENDER=0 HASH=1 HASH_CORE=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+```
+
+Es esperable que `stateSHA256` sea distinto entre ambos comandos. **Lo que exigimos es igualdad de `coreSHA256` y de los AP, las capas y las estadísticas.** Si estos valores divergen, no consideres `RENDER=0` válido para ese escenario. Al medir rendimiento, desactiva ambos hashes para evitar incluir su coste de serialización.
