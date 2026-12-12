@@ -56,3 +56,25 @@ UI=0 SAVE=0 STEP=1000 LITERALS=0 node simulator/ia-native-active.js incremental-
 ```
 
 En una ejecución de una hora, el entorno de desarrollo pasó de 9,25 s a 6,28 s (aprox. 32 % menos tiempo) con idéntico resumen de estado. Esta optimización está condicionada a la versión concreta del código fuente, y el test local compara los estados con ambas opciones.
+
+
+## Perfilado de CPU con V8
+
+El benchmark de referencia es `STEP=1000 LITERALS=1 UI=0 SAVE=0`. Para obtener un perfil local sin imprimir un archivo minificado entero:
+
+```bash
+mkdir -p profiles
+UI=0 SAVE=0 STEP=1000 LITERALS=1 \
+  node --cpu-prof --cpu-prof-dir=profiles \
+  simulator/ia-native-active.js incremental-adventures save.txt 1 \
+  > benchmark-profile.log 2>&1
+node tools/profile-report.js profiles/*.cpuprofile
+```
+
+El informe agrega las muestras por función y archivo. El porcentaje representa **self CPU**, no el coste inclusivo; es un muestreo estadístico, no un contador exacto de nanosegundos.
+
+Resultados de referencia (perfil local de 30 minutos): `Decimal.pow10` 8,9 %, multiplicación 7,7 %, constructor Decimal 5,7 %, GC 5,6 %, normalización 5,5 %, cálculos `getAvailablePrestigePoints` 4,1 %. El perfil cambia con la fase de la partida; es preferible generar otro en el equipo que ejecutará la búsqueda.
+
+## Experimento con el tamaño del paso
+
+`STEP=1500` y `STEP=2000` reducen moderadamente el tiempo de ejecución. **No son completamente equivalentes** a `STEP=1000`: a las seis horas, por ejemplo, `STEP=1500` presenta pequeñas diferencias numéricas. Son modos candidatos para búsqueda aproximada, no para validar estrategias finales. `STEP=5000` ya introduce diferencias apreciables, por lo que no lo recomendamos. Mantén `STEP=1000` como referencia.
