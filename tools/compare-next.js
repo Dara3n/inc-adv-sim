@@ -61,8 +61,10 @@ for(let i=0;i<repeats;i++){
 }
 for(const [name,values] of Object.entries(measurements)){
   const sorted=[...values].sort((a,b)=>a-b);
+  const mid=Math.floor(sorted.length/2);
+  const median=sorted.length%2===1?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
   console.log('SUMMARY',JSON.stringify({name,hours:Number(hours),repeats,
-    medianSeconds:sorted[Math.floor(sorted.length/2)],
-    acceleration:3600*Number(hours)/sorted[Math.floor(sorted.length/2)],
+    medianSeconds:median,
+    acceleration:3600*Number(hours)/median,
     minSeconds:sorted[0],maxSeconds:sorted.at(-1),stateEquivalent:true}));
 }
