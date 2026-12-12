@@ -1,0 +1,7 @@
+save.txt
+*.save
+benchmark.log
+*.log
+node_modules/
+incremental-adventures/
+ia-source.tar.gz
