@@ -32,3 +32,23 @@ test('headless smoke test emits BENCH state', {skip: !fixturesAvailable && 'requ
   assert.equal(benches[0].state.AP.length, 5);
   assert.ok(benches[1].state.PL >= benches[0].state.PL);
 });
+
+
+test('predecoded game engine matches original state', {skip: !fixturesAvailable && 'requires local save.txt and game source files'}, () => {
+  const generated = spawnSync(process.execPath, [path.join(base, 'tools', 'predecode.js'), gameDir], {
+    cwd: base, encoding: 'utf8', timeout: 30000
+  });
+  assert.equal(generated.status, 0, generated.stderr || generated.stdout);
+  const run = literals => {
+    const result = spawnSync(process.execPath, [engine, gameDir, save, '0.01'], {
+      cwd: base,
+      env: {...process.env, UI: '0', SAVE: '0', STEP: '1000', LITERALS: literals ? '1' : '0'},
+      encoding: 'utf8', timeout: 60000,
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const entries = result.stdout.split(/\r?\n/).filter(line => line.startsWith('BENCH ')).map(line => JSON.parse(line.slice(6)));
+    assert.equal(entries.length, 2);
+    return entries.at(-1).state;
+  };
+  assert.deepEqual(run(true), run(false));
+});
