@@ -147,6 +147,64 @@ if (process.env.CACHE_ASCENSION === '1') {
   `, context);
 }
 
+// Optional component-key Ascension memoization.
+// This checks Decimal sign/layer/mag directly on hits, avoiding Decimal.toString().
+if (process.env.CACHE_ASCENSION_FAST === '1') {
+  if (process.env.CACHE_ASCENSION !== '1')
+    throw new Error('CACHE_ASCENSION_FAST=1 requires CACHE_ASCENSION=1');
+  vm.runInContext(String.raw`
+    _ascensionCache = {snapshot: null, value: null, effects: [], hits: 0, misses: 0};
+    const _ascPart = d => d ? [d.sign, d.layer, d.mag] : null;
+    const _ascPartEqual = (d, part) => part === null ? d == null :
+      d != null && Object.is(d.sign, part[0]) &&
+      Object.is(d.layer, part[1]) && Object.is(d.mag, part[2]);
+    getAvailableAscensionPoints = function() {
+      const state = a0_0x4acd01, asc = state.ascension, old = _ascensionCache.snapshot;
+      let hit = old !== null &&
+        old.clock === state.tickClock &&
+        old.plen === (state.prestige?.length || 0) &&
+        _ascPartEqual(state.level, old.level) &&
+        _ascPartEqual(state.highestAscensionLevel, old.highest) &&
+        old.recovery === (state.finishedAscensionRecovery || false) &&
+        old.asc.length === (asc?.length || 0);
+      if (hit) {
+        for (let j = 0; j < old.asc.length; j++) {
+          const a = asc[j], p = old.asc[j];
+          if (!_ascPartEqual(a[0], p[0]) ||
+              !_ascPartEqual(a[1], p[1]) ||
+              !Object.is(a[9], p[2])) { hit = false; break; }
+        }
+      }
+      if (hit) {
+        _ascensionCache.hits++;
+        for (const [stat, value] of _ascensionCache.effects) a0_0xe80cf6(stat, value);
+        a0_0x2d8d76 = _ascensionCache.value;
+        return _ascensionCache.value;
+      }
+      _ascensionCache.misses++;
+      const updater = a0_0xe80cf6;
+      const effects = [];
+      a0_0xe80cf6 = (stat, value) => {
+        effects.push([stat, value]);
+        return updater(stat, value);
+      };
+      let value;
+      try { value = _originalAscensionPoints(); }
+      finally { a0_0xe80cf6 = updater; }
+      _ascensionCache.snapshot = {
+        clock: state.tickClock, plen: state.prestige?.length || 0,
+        level: _ascPart(state.level),
+        highest: _ascPart(state.highestAscensionLevel),
+        recovery: state.finishedAscensionRecovery || false,
+        asc: asc ? asc.map(a => [_ascPart(a[0]), _ascPart(a[1]), a[9]]) : []
+      };
+      _ascensionCache.value = value;
+      _ascensionCache.effects = effects;
+      return value;
+    };
+  `, context);
+}
+
 const snapshot = () => vm.runInContext(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
