@@ -159,3 +159,42 @@ HOURS=0.5 REPEATS=3 node tools/compare-cache.js
 **Referencia local (Node 22, desde el mismo savefile):** 6 horas simuladas, 32,97 s sin caché frente a 26,91 s con caché (**18,4 % de ahorro**); hashes SHA-256 de `a0_0x4acd01` idénticos. También coincidieron durante tres horas (18,81 s frente a 14,80 s). La prueba de 30 minutos está incorporada en `tests/smoke.test.js`.
 
 **Limitación:** la clave no incluye todos los campos mutables de la partida. Aunque los hashes coinciden en los ensayos realizados, no podemos garantizar que todas las combinaciones de automatizaciones y compras sean equivalentes. Por eso sigue siendo opcional y debe desactivarse al hacer validaciones finales de estrategias.
+
+
+## Caché experimental de Ascension Points: side effects y reloj interno
+
+`getAvailableAscensionPoints()` **no es una función pura**. Además de devolver AP, actualiza `finishedAscensionRecovery`, el registro de estadísticas con `a0_0xe80cf6`, varias variables globales temporales y elementos de interfaz. Concretamente, actualiza `stats[7]` (incluyendo otras seis estadísticas mediante efectos indirectos), `stats[23]` y `stats[25]`. El registro de estadísticas también puede reiniciar contadores relacionados.
+
+**Hallazgo crítico:** `virtualNow` es un reloj externo de alimentación, no el reloj interno del motor. El juego ejecuta subpasos y puede cambiar `tickClock` varias veces sin cambiar `virtualNow`. Memorizar AP solo por `virtualNow` produce estados distintos en simulaciones largas; el fallo apareció entre las horas 5,4 y 5,6 de la partida de referencia, alterando incluso la ascensión de AL2 (`53.692` frente a `53.418` AP reclamados). No es meramente una diferencia en estadísticas.
+
+La opción `CACHE_ASCENSION=1` utiliza `tickClock`, número de capas, nivel, recuperación y resumen de las capas de ascensión como clave. En un acierto de caché, **reproduce las llamadas de actualización estadística** de la ejecución original, sin recalcular la aritmética. Esta versión ha conservado el SHA-256 completo durante seis horas, reduciendo el tiempo de ~32,50 s a ~27,81 s (ensayo local). Sigue siendo experimental: la clave no cubre todos los campos que podrían afectar a los AP en otras configuraciones.
+
+Para generar los motores y ejecutar las comprobaciones:
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node --test tests/smoke.test.js
+
+# Comparar 6 horas con hash completo:
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 CACHE_PRESTIGE=0 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 CACHE_PRESTIGE=0 CACHE_ASCENSION=1 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+```
+
+Para investigar divergencias de cualquier variante:
+
+```bash
+mkdir -p state-dumps
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DUMP_STATE=state-dumps/reference.state.json \
+  node simulator/ia-native-active.js incremental-adventures save.txt 0.1
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 CACHE_ASCENSION=1 DUMP_STATE=state-dumps/candidate.state.json \
+  node simulator/ia-native-active.js incremental-adventures save.txt 0.1
+node tools/diff-state.js state-dumps/reference.state.json state-dumps/candidate.state.json
+```
+
+La herramienta `diff-state.js` permite `--ignore-telemetry` para dejar de comparar **solo** `stats` y `combatLog`. Esa comparación sirve para investigar, no para demostrar equivalencia: las diferencias en estadísticas podrían influir en otras decisiones del motor, y el SHA-256 serializado tampoco incluye variables globales ni estado del DOM.
+
+Mantén `CACHE_ASCENSION=0` para decisiones definitivas hasta validar más periodos y configuraciones.
