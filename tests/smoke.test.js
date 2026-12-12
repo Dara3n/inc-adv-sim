@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -176,6 +176,27 @@ test('prestige denominator cache preserves full save state', {skip: !fixturesAva
       cwd:base,encoding:'utf8',timeout:120000,
       env:{...process.env,UI:'0',SAVE:'0',STEP:'1000',LITERALS:'1',HOIST:'1',
         CACHE_PRESTIGE:'0',CACHE_ASCENSION:'0',DENOM:denom?'1':'0',HASH:'1'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries = result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1).stateSHA256;
+  };
+  assert.equal(run(false),run(true));
+});
+
+
+test('prestige scaling cache preserves full save state', {skip: !fixturesAvailable && 'requires local save.txt and game source files'}, () => {
+  const built = spawnSync(process.execPath, [path.join(base,'tools','prestige-scales.js'),gameDir], {
+    cwd:base,encoding:'utf8',timeout:30000
+  });
+  assert.equal(built.status,0,built.stderr||built.stdout);
+  const run = scale => {
+    const result = spawnSync(process.execPath,[engine,gameDir,save,'0.5'], {
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',STEP:'1000',LITERALS:'1',HOIST:'1',
+        DENOM:'1',SCALE:scale?'1':'0',CACHE_PRESTIGE:'0',CACHE_ASCENSION:'0',HASH:'1'}
     });
     assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
     const entries = result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
