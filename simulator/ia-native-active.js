@@ -108,6 +108,45 @@ if (process.env.CACHE_PRESTIGE === '1') {
     };`, context);
 }
 
+// Experimental cache for Ascension Points. Crucially, internal tickClock differs
+// from external virtualNow during offline catch-up (multiple game events per step).
+// The original query has observable side effects: a0_0xe80cf6 updates statistics,
+// and indirectly resets other stats. Capture and replay those effects on cache hits.
+if (process.env.CACHE_ASCENSION === '1') {
+  vm.runInContext(String.raw`
+    var _originalAscensionPoints = getAvailableAscensionPoints;
+    var _ascensionCache = {key: null, value: null, effects: [], hits: 0, misses: 0};
+    getAvailableAscensionPoints = function() {
+      const state = a0_0x4acd01;
+      const asc = state.ascension;
+      const key = state.tickClock + ':' + (state.prestige?.length || 0) +
+        ':' + state.level + ':' + (state.highestAscensionLevel?.toString() || '') +
+        ':' + (state.finishedAscensionRecovery || false) +
+        ':' + (asc ? asc.map(a => [a[0]?.toString(), a[1]?.toString(), a[9]].join(',')).join('|') : '');
+      if (_ascensionCache.key === key) {
+        _ascensionCache.hits++;
+        for (const [stat, value] of _ascensionCache.effects) a0_0xe80cf6(stat, value);
+        a0_0x2d8d76 = _ascensionCache.value;
+        return _ascensionCache.value;
+      }
+      _ascensionCache.misses++;
+      const updater = a0_0xe80cf6;
+      const effects = [];
+      a0_0xe80cf6 = (stat, value) => {
+        effects.push([stat, value]);
+        return updater(stat, value);
+      };
+      let value;
+      try { value = _originalAscensionPoints(); }
+      finally { a0_0xe80cf6 = updater; }
+      _ascensionCache.key = key;
+      _ascensionCache.value = value;
+      _ascensionCache.effects = effects;
+      return value;
+    };
+  `, context);
+}
+
 const snapshot = () => vm.runInContext(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
