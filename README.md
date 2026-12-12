@@ -78,3 +78,18 @@ Resultados de referencia (perfil local de 30 minutos): `Decimal.pow10` 8,9 %, mu
 ## Experimento con el tamaño del paso
 
 `STEP=1500` y `STEP=2000` reducen moderadamente el tiempo de ejecución. **No son completamente equivalentes** a `STEP=1000`: a las seis horas, por ejemplo, `STEP=1500` presenta pequeñas diferencias numéricas. Son modos candidatos para búsqueda aproximada, no para validar estrategias finales. `STEP=5000` ya introduce diferencias apreciables, por lo que no lo recomendamos. Mantén `STEP=1000` como referencia.
+
+
+## Comparación repetible de variantes experimentales de Decimal
+
+Un perfil de una hora en Node 24 mostró que el constructor/minificador `h` representa ~15,4 % de las muestras propias; `h.mul` ~9,8 % y `h.fromValue_noAlloc` ~6,3 %. Esto no significa que el 15,4 % de la ejecución pueda eliminarse modificando el constructor: muchos costes son inherentes a la aritmética.
+
+El modo `FAST=2` cambia únicamente el orden de las comprobaciones de tipos del constructor, pero **no está validado como mejora de velocidad**. En dos pares de pruebas locales de una hora, los tiempos fueron 6,25 s/7,16 s para la referencia y 7,16 s/7,17 s para la variante. Las diferencias no permiten afirmar que sea más rápida; se mantiene desactivada.
+
+Para repetir las pruebas, desde la raíz del proyecto y con `gniller-literals.js` generado:
+
+```bash
+HOURS=0.5 REPEATS=3 node tools/compare-decimal.js
+```
+
+El script ejecuta A/B de forma alterna, informa la mediana de tiempo real y verifica que los resúmenes de estado coincidan. No es una prueba de equivalencia de todo el savefile. El modo de referencia sigue siendo `FAST=1` (por defecto).
