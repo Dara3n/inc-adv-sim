@@ -138,9 +138,9 @@ const dumpState = hours => {
   if (!process.env.DUMP_STATE) return;
   const destination = path.resolve(process.env.DUMP_STATE);
   const suffix = hoursList.length > 1 ? '.' + hours + '.json' : '';
-  const filename = suffix ? destination.replace(/\\.json$/i, '') + suffix : destination;
+  const filename = suffix ? destination.replace(/\.json$/i, '') + suffix : destination;
   const data = vm.runInContext('JSON.stringify(a0_0x4acd01)', context);
-  fs.writeFileSync(filename, data + '\\n');
+  fs.writeFileSync(filename, data + '\n');
 };
 
 const start = performance.now();
