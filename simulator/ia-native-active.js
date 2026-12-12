@@ -50,7 +50,8 @@ Object.assign(context, {
 context.window = context;
 context.self = context;
 
-for (const filename of ['lodash.min.js', 'break_eternity.min.js', 'aes.js', 'gniller-min.js']) {
+const gameFilename = process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+for (const filename of ['lodash.min.js', 'break_eternity.min.js', 'aes.js', gameFilename]) {
   let code = fs.readFileSync(path.join(sourceDir, filename), 'utf8');
   if (filename === 'break_eternity.min.js' && process.env.FAST !== '0') {
     code = code.replace(
