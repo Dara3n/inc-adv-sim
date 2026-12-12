@@ -123,3 +123,23 @@ test('state diff distinguishes telemetry from gameplay', () => {
     assert.match(run.stdout,/\$\.ascension\[0\]\[0\]/);
   } finally { fs.rmSync(temp,{recursive:true,force:true}); }
 });
+
+
+test('ascension cache preserves complete save state', {skip: !fixturesAvailable && 'requires local save.txt and game source files'}, () => {
+  const run = cacheAscension => {
+    const result = spawnSync(process.execPath, [engine, gameDir, save, '0.5'], {
+      cwd: base, encoding: 'utf8', timeout: 120000,
+      env: {
+        ...process.env, UI: '0', SAVE: '0', STEP: '1000',
+        LITERALS: '1', HOIST: '1', CACHE_PRESTIGE: '0',
+        HASH: '1', CACHE_ASCENSION: cacheAscension ? '1' : '0'
+      }
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout.slice(-1000));
+    const entries = result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length, 2);
+    return entries.at(-1).stateSHA256;
+  };
+  assert.equal(run(true), run(false));
+});
