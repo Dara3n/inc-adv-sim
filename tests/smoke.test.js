@@ -42,13 +42,14 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
   const run = literals => {
     const result = spawnSync(process.execPath, [engine, gameDir, save, '0.01'], {
       cwd: base,
-      env: {...process.env, UI: '0', SAVE: '0', STEP: '1000', LITERALS: literals ? '1' : '0'},
+      env: {...process.env, UI: '0', SAVE: '0', STEP: '1000', HASH: '1', LITERALS: literals ? '1' : '0'},
       encoding: 'utf8', timeout: 60000,
     });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const entries = result.stdout.split(/\r?\n/).filter(line => line.startsWith('BENCH ')).map(line => JSON.parse(line.slice(6)));
     assert.equal(entries.length, 2);
-    return entries.at(-1).state;
+    assert.match(entries.at(-1).stateSHA256, /^[0-9a-f]{64}$/);
+    return {state: entries.at(-1).state, stateSHA256: entries.at(-1).stateSHA256};
   };
   assert.deepEqual(run(true), run(false));
 });
