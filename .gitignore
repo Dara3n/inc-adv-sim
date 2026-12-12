@@ -11,3 +11,7 @@ gniller-literals.js
 
 # Generated from local licensed game source
 gniller-hoist.js
+
+# Debug snapshots of local game state
+state-dumps/
+*.state.json
