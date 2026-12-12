@@ -111,14 +111,14 @@ test('state diff distinguishes telemetry from gameplay', () => {
   try {
     fs.writeFileSync(aFile,JSON.stringify({stats:[1],combatLog:['a'],ascension:[[10]]}));
     fs.writeFileSync(bFile,JSON.stringify({stats:[2],combatLog:['b'],ascension:[[10]]}));
-    let run=spawnSync(process.execPath,[script,aFile,bFile],{encoding:'utf8'});
+    let run=spawnSync(process.execPath,[script,aFile,bFile],{encoding:'utf8', env:{...process.env, FORCE_COLOR:'0', NODE_DISABLE_COLORS:'1'}});
     assert.equal(run.status,1,run.stderr);
     assert.match(run.stdout,/Different fields: 2/);
-    run=spawnSync(process.execPath,[script,aFile,bFile,'--ignore-telemetry'],{encoding:'utf8'});
+    run=spawnSync(process.execPath,[script,aFile,bFile,'--ignore-telemetry'],{encoding:'utf8', env:{...process.env, FORCE_COLOR:'0', NODE_DISABLE_COLORS:'1'}});
     assert.equal(run.status,0,run.stderr);
     assert.match(run.stdout,/Different fields: 0/);
     fs.writeFileSync(bFile,JSON.stringify({stats:[2],combatLog:['b'],ascension:[[11]]}));
-    run=spawnSync(process.execPath,[script,aFile,bFile,'--ignore-telemetry'],{encoding:'utf8'});
+    run=spawnSync(process.execPath,[script,aFile,bFile,'--ignore-telemetry'],{encoding:'utf8', env:{...process.env, FORCE_COLOR:'0', NODE_DISABLE_COLORS:'1'}});
     assert.equal(run.status,1,run.stderr);
     assert.match(run.stdout,/\$\.ascension\[0\]\[0\]/);
   } finally { fs.rmSync(temp,{recursive:true,force:true}); }
