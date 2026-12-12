@@ -198,3 +198,32 @@ node tools/diff-state.js state-dumps/reference.state.json state-dumps/candidate.
 La herramienta `diff-state.js` permite `--ignore-telemetry` para dejar de comparar **solo** `stats` y `combatLog`. Esa comparación sirve para investigar, no para demostrar equivalencia: las diferencias en estadísticas podrían influir en otras decisiones del motor, y el SHA-256 serializado tampoco incluye variables globales ni estado del DOM.
 
 Mantén `CACHE_ASCENSION=0` para decisiones definitivas hasta validar más periodos y configuraciones.
+
+
+## Tabla de denominadores por Prestige Layer (DENOM=1)
+
+La función `getAvailablePrestigePoints` calcula repetidamente para cada Prestige Layer un denominador de la forma `a0_0x46929f(layer).pow(2).pow(1.25 ** x)`. Es caro y no cambia con los Prestige Points ganados, sino con la capa y modificadores específicos de ascensión.
+
+El transformador `tools/prestige-denominators.js` crea un archivo `gniller-denom.js` (sin modificar el original) que memoriza estos denominadores por índice de capa. Invalida toda la tabla cuando cambia alguno de los dos modificadores de ascensión que intervienen. El transformador rechaza versiones del juego con una fórmula distinta a la analizada.
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node --test tests/smoke.test.js
+
+# Comparar 6 horas usando hashes completos:
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=0 CACHE_PRESTIGE=0 CACHE_ASCENSION=0 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 DENOM=1 CACHE_PRESTIGE=0 CACHE_ASCENSION=0 HASH=1 \
+  node simulator/ia-native-active.js incremental-adventures save.txt 6
+```
+
+**Medición local con las dos cachés anteriores desactivadas:** 1 hora: 6,29 s → 5,25 s (-16,6 %). A las 6 horas: 32,93 s → 28,78 s (-12,6 %). El SHA-256 completo coincidió en 30 minutos, 1 hora, 3 horas y 6 horas, incluso con ascensiones durante el periodo. `DENOM=1` sigue siendo experimental hasta verificarlo en otras partidas y en combinación con las cachés.
+
+Esta es una **forma limitada de procesamiento por bloques de capas**: evitamos repetir matemáticas que dependen solo de la capa. No se agrupan todavía ganancias de Prestige Points en múltiples pasos temporales.
+
+## Experimentos aproximados
+
+Para evaluar una variante aproximada es conveniente registrar divergencias **en puntos intermedios**, no solo al final. Dos simulaciones pueden coincidir tras varias horas y diferir en sus trayectorias de ascensión, o viceversa. Conviene registrar AP, cantidad ya reclamada por capa, Prestige Layers, hitos y SHA-256. El error relativo en AP por sí solo no representa el riesgo de tomar una decisión distinta al cruzar el umbral de una compra.
