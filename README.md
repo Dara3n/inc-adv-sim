@@ -112,3 +112,27 @@ Ambas ejecuciones deben dar el mismo `stateSHA256` para el mismo punto temporal.
 
 - Sustituir `new Decimal(x)` por `Decimal.fromValue_noAlloc(x)` produjo estados SHA-256 idénticos a los 30 minutos y a las 3 horas, pero no aceleró de forma reproducible la prueba más larga.
 - Memorizar `getPrestigePointsFromStatUpgrades` por identidad de `Decimal` acertó en muchos valores repetidos, pero la búsqueda y la invalidación consumieron casi todo el ahorro de potencias; no se activa por defecto.
+
+
+## Optimización validada: invariante del bucle de Prestige Layers
+
+Dentro de `getAvailablePrestigePoints`, dos operaciones por Prestige Layer vuelven a calcular `new Decimal(1.25).pow(x)`, aunque `x` es constante durante toda la invocación. El transformador `tools/hoist-prestige.js` calcula ese valor una sola vez por invocación y reutiliza el resultado. Es una transformación de **expresiones invariantes del bucle**; el generador verifica que el código original coincida exactamente con la versión analizada antes de modificarlo.
+
+Tras generar los literales, crea la versión modificada:
+
+```bash
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node --test tests/smoke.test.js
+```
+
+Para comparar en tu equipo:
+
+```bash
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HASH=1 node simulator/ia-native-active.js incremental-adventures save.txt 1
+UI=0 SAVE=0 STEP=1000 LITERALS=1 HOIST=1 HASH=1 node simulator/ia-native-active.js incremental-adventures save.txt 1
+```
+
+En dos pares de pruebas locales de una hora (Node 22, `STEP=1000`), la referencia tardó 6,67–6,74 s frente a 5,70–5,83 s con `HOIST=1`. Los SHA-256 del estado completo coincidieron en ambos pares. **No se ha comprobado todavía la equivalencia durante días de progreso**. La opción queda desactivada por defecto.
+
+Para pruebas de velocidad elimina `HASH=1`: serializar el estado completo puede afectar a las cifras, aunque no suele hacerlo significativamente en simulaciones largas.
