@@ -318,3 +318,36 @@ CACHE_PRESTIGE=1 CACHE_ASCENSION=1 RENDER=0 HASH=1 HASH_CORE=1 \
 ```
 
 Es esperable que `stateSHA256` sea distinto entre ambos comandos. **Lo que exigimos es igualdad de `coreSHA256` y de los AP, las capas y las estadísticas.** Si estos valores divergen, no consideres `RENDER=0` válido para ese escenario. Al medir rendimiento, desactiva ambos hashes para evitar incluir su coste de serialización.
+
+
+## Dos nuevas optimizaciones experimentales (BONUS_REUSE y CACHE_ASCENSION_FAST)
+
+### Reutilizar la bonificación ya calculada en la capa anterior
+
+`tools/prestige-bonus-reuse.js` parte de `gniller-scale.js` y genera `gniller-reuse-bonus.js`. En el recorrido de `getAvailablePrestigePoints`, la bonificación de estadísticas compradas para la capa actual se utiliza también como bonificación de la capa anterior en la siguiente iteración. Así evitamos recorrer y sumar por segunda vez las mismas mejoras. La transformación está protegida por comprobaciones del código fuente original.
+
+### No convertir los Decimal a cadenas para consultar la caché de ascensión
+
+`CACHE_ASCENSION_FAST=1` sustituye la clave textual (con varias llamadas a `Decimal.toString()`) de `CACHE_ASCENSION=1` por comparaciones de `sign`, `layer` y `mag`. Almacena **copias de esos componentes numéricos** al crear la caché; no depende de la identidad de objetos que podrían mutarse. Mantiene la reproducción de las actualizaciones estadísticas.
+
+Ambas variantes conservaron los hashes completos durante seis horas simuladas desde la partida de referencia en las pruebas locales aisladas. Los tiempos variaron según el ruido de CPU, pero las mejoras observadas fueron modestas: la reutilización de bonificaciones redujo el coste de ~3–5 % y la clave numérica de ascensión mostró ~5–8 % de reducción. No se garantiza que los beneficios se sumen, y no se ha validado el comportamiento para otras partidas.
+
+**Bloque completo para comparar las tres variantes de forma reproducible en tu equipo:**
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node --test tests/smoke.test.js
+
+# Compara referencia, reutilización de bonificaciones y ambas mejoras juntas.
+# La herramienta obliga a que los SHA-256 completos sean idénticos.
+HOURS=6 REPEATS=2 node tools/compare-next.js | tee benchmark-next.log
+```
+
+El benchmark utiliza `STEP=1000`, `RENDER=0`, `SCALE=1`, `CACHE_PRESTIGE=1` y `CACHE_ASCENSION=1` en los tres casos. Así **solo cambian las dos optimizaciones bajo ensayo**. El resultado `SUMMARY` incluye la mediana, aceleración y hash comprobado. El benchmark interrumpe con código 2 si se encuentra una diferencia en el estado completo serializado.
+
+Mantén `BONUS_REUSE=0` y `CACHE_ASCENSION_FAST=0` si necesitas la referencia anterior mientras no se hayan completado las pruebas de integración prolongadas.
