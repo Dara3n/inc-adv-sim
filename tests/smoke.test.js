@@ -55,7 +55,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
