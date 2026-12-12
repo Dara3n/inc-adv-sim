@@ -227,3 +227,21 @@ Esta es una **forma limitada de procesamiento por bloques de capas**: evitamos r
 ## Experimentos aproximados
 
 Para evaluar una variante aproximada es conveniente registrar divergencias **en puntos intermedios**, no solo al final. Dos simulaciones pueden coincidir tras varias horas y diferir en sus trayectorias de ascensión, o viceversa. Conviene registrar AP, cantidad ya reclamada por capa, Prestige Layers, hitos y SHA-256. El error relativo en AP por sí solo no representa el riesgo de tomar una decisión distinta al cruzar el umbral de una compra.
+
+
+## Comparar trayectorias de simulación aproximada
+
+`tools/compare-trajectories.js` ejecuta desde el mismo savefile dos motores (por defecto `STEP=1000` y `STEP=2000`) con checkpoints periódicos idénticos y muestra:
+
+- Primer checkpoint en el que cambia el SHA-256 completo.
+- Primer checkpoint en el que cambia el número de Prestige Layers o los AP reclamados.
+- Máxima diferencia relativa de AP por checkpoint.
+- Coincidencia de hashes y capa de ascensión afectada.
+
+```bash
+HOURS=6 CHECKPOINT=0.25 STEP_A=1000 STEP_B=2000 \
+  LITERALS=1 HOIST=1 DENOM=1 CACHE_PRESTIGE=0 CACHE_ASCENSION=0 \
+  node tools/compare-trajectories.js
+```
+
+El programa está diseñado para comparar **errores observados**, no garantizar una cota teórica de error. Una divergencia puede aparecer antes que el primer checkpoint divergente. Los propios checkpoints consultan los AP, lo que en el motor original tiene efectos secundarios: compara trayectorias con **idénticos checkpoints** y evita extrapolar automáticamente las conclusiones a una ejecución continua sin esas consultas. En números extremadamente grandes, el cálculo de diferencias relativas puede no ser representable como `Number` y aparecer como `n/a`; no se considera igualdad por ese motivo.
