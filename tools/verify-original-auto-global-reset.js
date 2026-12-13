@@ -40,25 +40,34 @@ const logEnd=logGroup.indexOf('}var a0_0x795e6b=null;');
 if(logEnd<0)throw Error('Unsupported original addCombatLog separation');
 const exactAddCombatLog=logGroup.slice(0,logEnd+1);
 const respawnGroup=getFn('a0_0x2eac57');
-const respawnEnd=respawnGroup.indexOf('}else{');
-if(respawnEnd<0||
-   !respawnGroup.startsWith('function a0_0x2eac57(_0x34ed4d=null){if(_0x34ed4d!=null){'))
-  throw Error('Unsupported original respawn path');
-// The rest of a0_0x2eac57 generates enemy teams and combat state.
-// This differential tests only its FIRST branch, before the next
-// shared combat-generation code (which the candidate has not ported).
-const originalRespawnBranch=respawnGroup.slice(0,respawnEnd+1)+'}';
+if(!respawnGroup.startsWith(
+  'function a0_0x2eac57(_0x34ed4d=null){if(_0x34ed4d!=null){')||
+   !respawnGroup.includes('floorAmount=')||
+   !respawnGroup.includes('a0_0x1fc040("Enemy",unitPower)'))
+  throw Error('Unsupported original respawn/enemy generation path');
+const classToken='class a0_0x1fc040{';
+const classStart=source.indexOf(classToken);
+const classStop=source.indexOf('}class a0_0x3a0220',classStart);
+if(classStart<0||classStop<0||count(source,classToken)!==1)
+  throw Error('Unsupported original enemy class layout');
+const originalEnemyClass=source.slice(classStart,classStop+1);
 const code=[
   'var i=0,i2=0;',
   getFn('renderNumber'),
   exactAddCombatLog,
-  originalRespawnBranch,
+  'var a0_0x1ffbfd=null;',
+  getFn('a0_0x573bbc'),
+  getFn('a0_0x15467f'),
+  getFn('a0_0x39b1fd'),
+  getFn('a0_0x42f3be'),
+  originalEnemyClass,
+  respawnGroup,
   getFn('a0_0x245104'),
   'return function executeOriginalCore(){'+globalWrites+'};'
 ].join('\n');
 const makeReference=new Function(
   'a0_0x4acd01','Decimal','a0_0x140ab5','a0_0x4dab4d',
-  'document','a0_0x5e5080','Date',code);
+  'a0_0x1f7a9e','a0_0x5ddff0','document','a0_0x5e5080','Date',code);
 function originalCore(state){
   const FakeDate=class extends Date{
     constructor(...args){
@@ -68,7 +77,7 @@ function originalCore(state){
   const doc={getElementById:()=>({innerHTML:''})};
   const noop=()=>{};
   const core=makeReference(state,Decimal,new Decimal(1),
-    new Decimal(0),doc,noop,FakeDate);
+    new Decimal(0),new Decimal(2),false,doc,noop,FakeDate);
   core();
 }
 let seed=0x9e3779b9;
@@ -113,12 +122,26 @@ function fixture(testIndex){
   if(testIndex%4!==0)options[10]=testIndex%5===0?'0':testIndex%3===0?0:1;
   const combatLog=Array.from({length:pick(20)},(_,j)=>
     'Earlier combat event '+testIndex+':'+j);
+  const trials=testIndex%9===0?undefined:
+    [0,0,testIndex%5===0?0:testIndex%5===1?1:
+      testIndex%5===2?3:testIndex%5===3?6:-1];
+  const ascension=testIndex%7===0?undefined:
+    Array.from({length:pick(8)},(_,i)=>{
+      const row=Array(11).fill(0);
+      row[10]=i>=2?pick(2):0;
+      return row;
+    });
+  const enemies=Array.from({length:pick(6)},(_,i)=>({
+    name:'OldEnemy',level:randomD(),damage:randomD(),
+    maxHealth:randomD(),currentHealth:randomD()
+  }));
   return {
     floor:randomD(),level:randomD(),
     highestFloor:randomD(),highestAscensionLevel:randomD(),
     currentExperience:randomD(),experience:randomD(),
     heroAmountMultiplier:randomD(),
-    heroes,prestige,options,combatLog,
+    heroes,prestige,options,combatLog,trials,ascension,enemies,
+    teamTurn:pick(2),unitTurn:pick(7),
     blessedCounter:pick(19)+0.25,
     gold:randomD(),
     lastTimeStamp:1700000000000+testIndex*1234567,
@@ -134,7 +157,7 @@ const checked={
     'a0_0x245104','addCombatLog','renderNumber'],
   fullGameEngine:false,
   savedCoreExact:true,
-  excludedOriginalRespawnWork:'enemy generation and turn resets'
+  includesOriginalRespawnWork:'enemy generation and turn resets'
 };
 for(let i=0;i<800;i++){
   const initial=fixture(i);
