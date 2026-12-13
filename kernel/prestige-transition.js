@@ -2,6 +2,7 @@
 const {computeAvailablePrestigePoints,canSplitAutoPrestige}=
   require('./prestige-rewards.js');
 const {applySplitAutoGlobalCore}=require('./auto-global-reset.js');
+const {applyManualUnlockClock}=require('./manual-unlock-clock.js');
 
 /**
  * Exact numerical Prestige-substate slice of a split-auto Prestige.
@@ -65,6 +66,12 @@ function attemptManualNewLayer(columns,context) {
   const rewards=computeAvailablePrestigePoints(columns,context);
   if(rewards[upper]===undefined)
     return {created:false,upper,availableRewards:rewards.length};
+  if(context.gameState!==undefined){
+    if(!context.gameState||context.gameState.tickClock!==context.now||
+       !context.runtime||
+       !Number.isInteger(context.runtime.globalI))
+      throw new TypeError('Manual unlock requires matching tickClock and runtime.globalI');
+  }
   // This is the manual Prestige "typeof prestige[upper]===undefined"
   // branch. The trial/perk lookup is resolved by the caller, but the
   // option-row creation and all Prestige slots are original semantics.
@@ -72,13 +79,23 @@ function attemptManualNewLayer(columns,context) {
   if(upper>0 && options===undefined){
     options=[];
     context.options=options;
+    if(context.gameState!==undefined)
+      context.gameState.options=options;
   }
   const value=rewards[upper];
   const reward={sign:value.sign,layer:value.layer,mag:value.mag};
   const created=columns.appendNewLayer(reward,context.perks,{
     now:context.now,options:upper>0?options:null
   });
-  return {...created,reward,availableRewards:rewards.length};
+  let bookkeeping=null;
+  if(context.gameState!==undefined){
+    bookkeeping=applyManualUnlockClock(context.gameState,
+      columns.Decimal,context.runtime);
+    // The original writes row[18] AFTER advancing tickClock.
+    columns.tail[upper][18-6]=context.gameState.tickClock;
+  }
+  return {...created,reward,availableRewards:rewards.length,
+    ...(bookkeeping?{bookkeeping}:{})};
 }
 
 module.exports={attemptSplitAutoPrestige,attemptManualNewLayer};
