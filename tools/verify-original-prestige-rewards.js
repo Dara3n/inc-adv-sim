@@ -193,6 +193,10 @@ function fixture(i){
     for(let slot=1;slot<=5;slot++)row[slot]=sample();
     // Exercise cooldown on existing layers and normal recovery.
     row[18]=i%4===0?now:i%4===1?now-0.5:now-10000;
+    // Transfer perk slot 16 is intentionally mixed, including undefined.
+    row[16]=(i+index)%6===0?undefined:
+      (i+index)%6===1?null:(i+index)%6===2?0:
+      (i+index)%6===3?1:(i+index)%6===4?'1':2;
     return row;
   });
   const aRows=i%6===0?undefined:
@@ -216,6 +220,7 @@ let comparisons=0,withAscension=0,noAscension=0;
 let maxComputedRows=0,withCooldown=0,eligibleAuto=0;
 let entirePrestigeTransitions=0,appliedTransitions=0;
 let transitionRowsChecked=0;
+let transferTransitions=0,zeroTransferTransitions=0;
 for(let i=0;i<320;i++){
   const state=fixture(i);
   if(state.ascension===undefined)noAscension++;else withAscension++;
@@ -272,7 +277,13 @@ for(let i=0;i<320;i++){
     assertPrestigeRowsExact(original.rows,newColumns,i,layer);
     entirePrestigeTransitions++;
     transitionRowsChecked+=rows.length;
-    if(applied.applied)appliedTransitions++;
+    if(applied.applied){
+      appliedTransitions++;
+      if(applied.lowerRowsReset>0){
+        if(applied.transfers)transferTransitions++;
+        else zeroTransferTransitions++;
+      }
+    }
   }
 }
 console.log('ORIGINAL_PRESTIGE_REWARD_PASS',JSON.stringify({
@@ -280,6 +291,7 @@ console.log('ORIGINAL_PRESTIGE_REWARD_PASS',JSON.stringify({
   comparedRewards:comparisons,withAscension,noAscension,
   withCooldown,maxComputedRows,eligibleAuto,
   entirePrestigeTransitions,appliedTransitions,transitionRowsChecked,
+  transferTransitions,zeroTransferTransitions,
   source:'actual gniller-literals.js getAvailablePrestigePoints',
   independentKernel:'kernel/prestige-rewards.js',
   note:'Numeric return values, not getter incidental UI/armory effects; exact game Decimal backend'
