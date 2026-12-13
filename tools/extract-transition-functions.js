@@ -23,9 +23,26 @@ try{
   for(const name of funcs){
     const token='function '+name+'(';
     const start=source.indexOf(token);
-    const end=source.indexOf('}function ',start);
-    if(start<0||end<0||source.indexOf(token,start+1)>=0)
+    if(start<0||source.indexOf(token,start+1)>=0)
       throw Error('Unsupported game version: missing/repeated function '+name);
+    let end=source.indexOf('}function ',start);
+    if(end<0){
+      // Fallback for an end-of-file function or a non-function successor.
+      let depth=0,quote=null,escape=false,started=false;
+      for(let i=source.indexOf('{',start);i<source.length;i++){
+        const ch=source[i];
+        if(quote){
+          if(escape){escape=false;continue;}
+          if(ch==='\\'){escape=true;continue;}
+          if(ch===quote)quote=null;
+          continue;
+        }
+        if(ch==='"'||ch==="'"||ch==='`'){quote=ch;continue;}
+        if(ch==='{'){depth++;started=true;}
+        if(ch==='}'&&started&&--depth===0){end=i;break;}
+      }
+    }
+    if(end<0)throw Error('Cannot locate closing brace for '+name);
     const fn=source.slice(start,end+1);
     pieces.push('// '+name,fn,'');
     report.push({name,bytes:Buffer.byteLength(fn)});
