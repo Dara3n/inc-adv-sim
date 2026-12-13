@@ -97,6 +97,68 @@ class PrestigeColumns {
     return {upper,mode,applied:true};
   }
 
+  /**
+   * Numeric/metadata initialization of a newly unlocked manual Prestige
+   * layer. Matches the original new-row assignments, but not the
+   * subsequent a0_0x42cec0() refresh calls or global clock effects.
+   *
+   * options is mutated only if the caller opts into modeling the game's
+   * nested options[21][upper] initialization. Do not pass reference
+   * engine objects to the independent kernel.
+   */
+  appendNewLayer(reward,perks,{now,options=null}={}) {
+    if(!reward||!['sign','layer','mag'].every(
+      key=>typeof reward[key]==='number')||
+       !Array.isArray(perks)||perks.length<4||
+       perks.slice(0,4).some(v=>typeof v!=='boolean')||
+       typeof now!=='number')
+      throw new TypeError('Expected exact reward, four resolved perks, numeric time');
+    const upper=this.length;
+    const formerCapacity=this.sign.length;
+    if(formerCapacity<(upper+1)*6){
+      const size=Math.max((upper+1)*6,formerCapacity*2,24);
+      for(const field of ['sign','layer','mag']){
+        const next=new Float64Array(size);
+        next.set(this[field]);
+        this[field]=next;
+      }
+    }
+    const zero=new this.Decimal(0);
+    const points=new this.Decimal(0);
+    points.sign=reward.sign;
+    points.layer=reward.layer;
+    points.mag=reward.mag;
+    const [p0,p1,p2,p3]=perks;
+    const row=new Array(19);
+    row[0]=points;
+    for(let i=1;i<=5;i++)row[i]=zero;
+    row[6]=upper<2&&p0?1:0;
+    row[7]=p0&&upper<8?1:0;
+    for(let i=8;i<=12;i++)row[i]=p0?1:0;
+    row[13]=p0&&upper<7&&
+      (upper===0||this.tail[upper-1][13-6]==1)?1:0;
+    row[14]=p1?1:0;
+    // Slots 15, 16, 17 are intentionally UNDEFINED unless set.
+    if(p2)row[16]=1;
+    if(p2&&p3)row[17]=1;
+    row[18]=now;
+    this.length++;
+    this.tail.push(row.slice(6));
+    for(let i=0;i<6;i++)this.setDecimal(upper,i,row[i]);
+
+    let initializedOption=false;
+    if(upper>0&&options!==null){
+      if(!Array.isArray(options))
+        throw new TypeError('Expected options array');
+      if(!Array.isArray(options[21]))options[21]=[];
+      if(options[21][upper]===undefined){
+        options[21][upper]=[-1,1,1,1,1,1];
+        initializedOption=true;
+      }
+    }
+    return {upper,created:true,initializedOption};
+  }
+
   row(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.length)
       throw new RangeError('Invalid row');
