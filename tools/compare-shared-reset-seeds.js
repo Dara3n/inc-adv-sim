@@ -69,6 +69,13 @@ function median(values){
   return a.length%2?a[mid]:(a[mid-1]+a[mid])/2;
 }
 const baseline=median(results.reference);
+const pairedSavingPercent=results.reference.map((seconds,i)=>
+  100*(seconds-results['shared-seed'][i])/seconds);
+console.log('PAIRED',JSON.stringify({hours,repeats,
+  savingPercentByRepetition:pairedSavingPercent,
+  medianPairedSavingPercent:median(pairedSavingPercent),
+  candidateFasterPairs:pairedSavingPercent.filter(x=>x>0).length,
+  note:'Positive savings require consistent repeats; execution-order and thermal noise remain possible.'}));
 for(const [name,values] of Object.entries(results)){
   const seconds=median(values);
   console.log('SUMMARY',JSON.stringify({name,hours,repeats,
