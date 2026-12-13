@@ -53,8 +53,13 @@ jobs:
             node "tools/${tool}.js" incremental-adventures
           done
           node tools/build-reset-slice-probe.js incremental-adventures
+          node tools/build-upper-reward-probe.js incremental-adventures
           node --check incremental-adventures/gniller-reset-seed-hoist.js
           node --check incremental-adventures/gniller-reset-slice-probe.js
+          node --check incremental-adventures/gniller-reset-upper-reward-probe.js
           node --test tests/soa-reset-slice.test.js
+          node --test tests/soa-upper-reward.test.js
+          node --test tests/soa-real-decimal.test.js
           node tools/verify-original-reset-loops.js incremental-adventures
+          node tools/verify-original-upper-rewards.js incremental-adventures
           echo "PUBLIC_SOURCE_TRANSFORM_PASS"
