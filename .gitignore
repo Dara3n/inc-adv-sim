@@ -54,3 +54,6 @@ gniller-reset-seed-hoist.js
 buyer-corpus*.jsonl
 buyer-trace*.jsonl
 private-buyer-corpus*.jsonl
+
+# Generated from local licensed game source for multibuy cost-reuse experiment
+gniller-multibuy-cost-reuse.js
