@@ -27,7 +27,7 @@ try{
     if(start<0||end<0||source.indexOf(token,start+1)>=0)
       throw Error('Unsupported game version: missing/repeated function '+name);
     const fn=source.slice(start,end+1);
-    pieces.push('// '+name,pieces.length?fn:fn,'');
+    pieces.push('// '+name,fn,'');
     report.push({name,bytes:Buffer.byteLength(fn)});
   }
   fs.mkdirSync(path.dirname(output),{recursive:true});
