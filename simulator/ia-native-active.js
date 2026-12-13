@@ -77,11 +77,13 @@ if (directContext) {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.RESET_SLICE_PATH ? 'gniller-reset-slice-probe.js' : process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.MULTIBUY_OLD_COST === '1' ? 'gniller-multibuy-cost-reuse.js' : process.env.RESET_SEED_HOIST === '1' ? 'gniller-reset-seed-hoist.js' : process.env.TABLE_KEYS_ONCE === '1' ? 'gniller-buyer-budget-keys.js' : process.env.BUY_BUDGET_HOIST === '1' ? 'gniller-buyer-budget-hoist.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const gameFilename = process.env.UPPER_REWARD_PATH ? 'gniller-reset-upper-reward-probe.js' : process.env.RESET_SLICE_PATH ? 'gniller-reset-slice-probe.js' : process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.MULTIBUY_OLD_COST === '1' ? 'gniller-multibuy-cost-reuse.js' : process.env.RESET_SEED_HOIST === '1' ? 'gniller-reset-seed-hoist.js' : process.env.TABLE_KEYS_ONCE === '1' ? 'gniller-buyer-budget-keys.js' : process.env.BUY_BUDGET_HOIST === '1' ? 'gniller-buyer-budget-hoist.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
 if (process.env.MULTIBUY_OLD_COST === '1' &&
     (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
   throw new Error('MULTIBUY_OLD_COST=1 requires SKIP_PRESTIGE_UI=1 and UI=0');
 }
+if (process.env.UPPER_REWARD_PATH && !process.env.RESET_SLICE_PATH)
+  throw Error('UPPER_REWARD_PATH requires RESET_SLICE_PATH');
 if (process.env.RESET_SLICE_PATH && (
     process.env.UI !== '0'||process.env.SKIP_PRESTIGE_UI !== '1'||
     process.env.RESET_SEED_HOIST !== '1'||
@@ -645,7 +647,33 @@ if(process.env.RESET_SLICE_PATH){
       event:recorded,mode,upper,before,after
     })+'\n');
   };
-  resetSliceProbe={close(){fs.closeSync(fd);}};
+  const upperFd=process.env.UPPER_REWARD_PATH?
+    fs.openSync(path.resolve(process.env.UPPER_REWARD_PATH),'w'):null;
+  if(upperFd!==null){
+    let upperRecorded=0;
+    context.__upperRewardStart=(mode,upper,reward,rows)=>{
+      if(upperRecorded>=limit)return null;
+      if(mode!=='auto')throw Error('Unsupported upper reward mode');
+      return {
+        before:collect(rows),
+        reward:{sign:reward.sign,layer:reward.layer,mag:reward.mag}
+      };
+    };
+    context.__upperRewardFinish=(mode,upper,token,rows)=>{
+      if(token===null||upperRecorded>=limit)return;
+      const after=collect(rows);
+      upperRecorded++;
+      fs.writeSync(upperFd,JSON.stringify({
+        event:upperRecorded,mode,upper,
+        reward:token.reward,timestamp:rows[upper][18],
+        before:token.before,after
+      })+'\n');
+    };
+  }
+  resetSliceProbe={close(){
+    fs.closeSync(fd);
+    if(upperFd!==null)fs.closeSync(upperFd);
+  }};
 }
 
 const start = performance.now();
