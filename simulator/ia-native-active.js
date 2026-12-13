@@ -481,6 +481,49 @@ const dumpState = hours => {
   fs.writeFileSync(filename, data + '\n');
 };
 
+// Diagnostic only. Capture complete-save SHA256 after every root auto-buyer
+// call, not just at hour checkpoints. No record is added to the save itself.
+// Never use the trace for performance measurements (JSON + sync file I/O).
+let buyerTrace = null;
+if (process.env.BUY_TRACE_PATH) {
+  if (process.env.UI !== '0') throw new Error('BUY_TRACE_PATH requires UI=0');
+  const limit = Number(process.env.BUY_TRACE_MAX || '10000');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000000)
+    throw new Error('BUY_TRACE_MAX must be an integer in [1,1000000]');
+  const fd = fs.openSync(path.resolve(process.env.BUY_TRACE_PATH), 'w');
+  const full = process.env.BUY_TRACE_FULL === '1';
+  let written = 0;
+  context.__buyerTraceEmit = (virtualTime, clock, argsText, stateText) => {
+    written++;
+    const record = {
+      event: written,
+      virtualNow: virtualTime,
+      tickClock: clock,
+      args: argsText,
+      sha256: hashText(stateText)
+    };
+    if (full) record.state = JSON.parse(stateText);
+    fs.writeSync(fd, JSON.stringify(record) + '\n');
+  };
+  const script = String.raw`
+    var _buyerTraceDepth = 0, _buyerTraceRoots = 0;
+    var _originalBuyerForTrace = a0_0x1ee8cf;
+    a0_0x1ee8cf = function(...args) {
+      const root = _buyerTraceDepth++ === 0;
+      try { return _originalBuyerForTrace.apply(this, args); }
+      finally {
+        _buyerTraceDepth--;
+        if (root && ++_buyerTraceRoots <= __TRACE_LIMIT__) {
+          __buyerTraceEmit(virtualNow, a0_0x4acd01.tickClock,
+            JSON.stringify(args), JSON.stringify(a0_0x4acd01));
+        }
+      }
+    };
+  `.replace('__TRACE_LIMIT__', String(limit));
+  vm.runInContext(script, context);
+  buyerTrace = {close() { fs.closeSync(fd); }, get written() { return written; }};
+}
+
 const start = performance.now();
 dumpState(0);
 console.log('BENCH', JSON.stringify(benchRecord({hours: 0, state: snapshot()})));
@@ -501,3 +544,4 @@ for (const hours of hoursList) {
     hours, step, wallSeconds: (performance.now() - start) / 1000, state: snapshot()
   })));
 }
+if (buyerTrace) buyerTrace.close();
