@@ -11,7 +11,7 @@ const getter=[
   'const _skipUIcalc=typeof a0_0x4acd01["prestige"]!=="undefined";',
   'for(let _0x4001b8=0x1;_0x4001b8<Number["MAX_SAFE_INTEGER"];_0x4001b8++){',
   '  if(_0x4001b8>7)break;',
-  '  prestigePointsFromPreviousLayer=_0x542c87[_0x4001b8-1]||0;',
+  '  prestigePointsFromPreviousLayer=_0x542c87[_0x4001b8-0x1]||0;',
   '  prestigePointsFromCurrentLayer=prestigePointsFromPreviousLayer+_0x4001b8;',
   '  availablePrestigePointsForLayer=prestigePointsFromCurrentLayer;',
   '  _0x542c87[_0x4001b8]=availablePrestigePointsForLayer;',
@@ -70,7 +70,7 @@ test('guard rejects changes to getter/side-effect expression',()=>{
 });
 test('guard rejects future-layer reads that invalidate prefix reasoning',()=>{
   const changed=build(source.replace(
-    '_0x542c87[_0x4001b8-1]',
+    '_0x542c87[_0x4001b8-0x1]',
     '_0x542c87[_0x4001b8+1]'));
   assert.notEqual(changed.status,0);
   assert.equal(changed.code,null);
