@@ -244,6 +244,8 @@ const eventProfile = () => vm.runInContext(`
     const p = _passiveProbe;
     return {
       events: p.events,
+      layerCountChanges: p.layerCountChanges,
+      samePLSignatureChanges: p.samePLSignatureChanges,
       observedRuns: p.runs + (p.currentRun ? 1 : 0),
       maxConsecutiveUnchanged: Math.max(p.maxRun, p.currentRun),
       runsAtLeast2: p.runAtLeast2 + (p.currentRun >= 2 ? 1 : 0),
