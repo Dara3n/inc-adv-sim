@@ -63,6 +63,7 @@ through `tools/hoist-reset-seeds.js`:
     HOURS=6 REPEATS=3 VERIFY_GUARD=1 node tools/compare-shared-reset-seeds.js
     WAVES=10000 LAYERS=32,64,128 REPEATS=4 node tools/bench-reset-allocations.js incremental-adventures
     node tools/report-reset-structure.js incremental-adventures
+    node tools/extract-transition-functions.js incremental-adventures /tmp/ia-transition-functions.js
 
 The A/B script checks full-save SHA-256 at 0, 0.1, 0.5, 1, 3
 and 6 hours, alternates baseline and fast variant, then separately
@@ -74,6 +75,12 @@ call, including recursive calls.
 `tools/report-reset-structure.js` inspects only generated game
 source and prints reset assignment shapes for the next whole-wave
 kernel. It never reads a private save.
+
+To prepare the **next architectural phase**, `extract-transition-functions.js`
+creates a **local-only** file with the buyer, both reset routines, the
+Prestige getter, and main event function. It contains third-party game
+source but **not** `save.txt`; never commit it. The path is reported in
+the command output.
 
 The allocation microbenchmark uses the real local `break_eternity` module
 but synthetic reset waves; it isolates per-row cloning and cannot measure
