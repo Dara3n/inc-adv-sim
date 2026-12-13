@@ -102,3 +102,49 @@ The underlying simulator's hash covers the serialized save, not
 unserialized globals. An exact specialized event implementation must
 also be validated against observed intermediate transitions, especially
 time-dependent behaviors.
+
+
+## Decimal representations at the purchase boundary
+
+The `MATH_PROFILE=1` runtime mode instruments both Prestige stat conversion
+formulas without modifying the game source. Observations from the reference
+save over **six minutes** (`STEP=1000`):
+
+| Function | Total calls | layer 0 | layer 1 | layer 2 |
+| --- | ---: | ---: | ---: | ---: |
+| `getStatUpgradesFromPrestigePoints` (`x^0.4`) | 14,886 | 880 | 3,062 | **10,944** |
+| `getPrestigePointsFromStatUpgrades` (`x^2.5`) | 285,671 | 171,166 | 29,488 | 85,017 |
+
+Thus **73.5% of inverse-upgrade operands are layer 2**, not native
+numbers. Naively replacing `Decimal` arithmetic with JavaScript
+`Number` would not cover the dominant cases.
+
+For normalized *positive* layer-2 values with `mag >= 16`, the identity
+
+```text
+(10^(10^mag))^0.4 = 10^(10^(mag + log10(0.4)))
+```
+
+allows a direct `Decimal.fromComponents(1,2,mag+Math.log10(0.4))`
+rather than creating the intermediate logarithm, product, exponent and
+floor objects. It returned bit-identical `sign/layer/mag` components for
+10,944 **actual game inputs** in the six-minute differential trace.
+An additional synthetic differential test with 10,000 random high-layer
+magnitudes also had zero mismatches.
+
+**Important boundary:** for layer-2 negative `mag`, the original power
+may round to **zero**. The direct formula does not preserve that behavior.
+Consequently the published experimental fast path is limited to positive,
+finite layer-2 inputs with `mag >= 16`. In layer 1, a naive
+`mag * 0.4` shortcut disagreed at the component level in
+2,586 out of 3,062 observed examples due to floating-point rounding.
+
+Local timing on the original predecoded engine (2 simulated hours) showed
+12.75 s with the direct source-level path versus 13.91 s for the
+reference in one pair; the benefit was inconsistent across shorter tests
+and has **not** been validated on the fully optimized engine or on the
+user's hardware. The route is therefore opt-in via `FAST_INVERSE=1`,
+with strict exact-hash testing.
+
+This is a small mathematical acceleration candidate, not an
+event-batching implementation or a direct route to ×10,000.
