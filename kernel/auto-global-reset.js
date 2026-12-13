@@ -15,7 +15,7 @@
  * (UI, cache invalidation, later combat refresh) are not included. A separate source-level differential checks this
  * precise saved-state subset against the unmodified game functions.
  */
-function applySplitAutoGlobalCore(state,columns) {
+function applySplitAutoGlobalCore(state,columns,{runtime=null}={}) {
   if(!state||!columns||!Array.isArray(state.heroes)||
      !Array.isArray(state.combatLog)||!state.highestFloor||
      typeof state.highestFloor.dividedBy!=='function')
@@ -27,8 +27,12 @@ function applySplitAutoGlobalCore(state,columns) {
     if(!hero||typeof hero!=='object')
       throw new TypeError('Invalid hero state');
   }
+  if(runtime!==null&&(!runtime||typeof runtime!=='object'))
+    throw new TypeError('Expected mutable transient combat state');
   const Decimal=columns.Decimal;
   const one=new Decimal(1),zero=new Decimal(0);
+  if(state.highestFloor.cmp(one)<0)
+    throw new RangeError('Unsupported first-floor respawn where highestFloor < 1');
 
   // a0_0x2eac57(Decimal(1)) respawn path: this writes to a saved
   // combat log. The original renderNumber(Decimal(1)) is exactly "1".
@@ -59,6 +63,14 @@ function applySplitAutoGlobalCore(state,columns) {
   const floorAmount=one.round();
   const unitPower=floorPower.dividedBy(floorAmount)
     .times(one).floor();
+  // These globals are NOT persisted in the save, but later combat
+  // ticks read them. Preserve them in a separate runtime object when
+  // a complete engine state is supplied, never inside saved game data.
+  if(runtime!==null){
+    runtime.floorPower=floorPower;
+    runtime.floorAmount=floorAmount;
+    runtime.unitPower=unitPower;
+  }
   const enemy={name:'Enemy',level:new Decimal(unitPower)};
 
   // The actual a0_0x1fc040 constructor asks for trial 2 and can
