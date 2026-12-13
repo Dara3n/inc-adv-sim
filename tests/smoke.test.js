@@ -852,3 +852,35 @@ test('multibuy mode profiling is hash-neutral and accounts for all calls', {
   assert.equal(profile.calls,Object.values(profile.modes).reduce((a,b)=>a+b,0));
   assert.equal(profile.calls,Object.values(profile.layers).reduce((a,b)=>a+b,0));
 });
+
+
+test('multibuy old-cost transformer preserves fallback and passes cached cost', () => {
+  const os=require('node:os');
+  const vm=require('node:vm');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ia-multibuy-transform-'));
+  const input=path.join(dir,'gniller-reset-seed-hoist.js');
+  const output=path.join(dir,'gniller-multibuy-cost-reuse.js');
+  const source=[
+    'function getPrestigePointsFromStatUpgrades(x){return x*2;}',
+    'function getMultiBuyTarget(_0x51a3cc,_0xcafa65){return getPrestigePointsFromStatUpgrades(_0x51a3cc);}',
+    'function getAscensionMultiBuyTarget(){}',
+    'function a0_0x1ee8cf(){let _0x2481f7=3;const _hoistOldCost=getPrestigePointsFromStatUpgrades(_0x2481f7);',
+    'const _0x465d14=true;return getMultiBuyTarget(_0x2481f7,_0x465d14?0:1);}',
+    'function a0_0xabcdef(){}'
+  ].join('');
+  try{
+    fs.writeFileSync(input,source);
+    const built=spawnSync(process.execPath,[
+      path.join(base,'tools','reuse-multibuy-old-cost.js'),dir
+    ],{cwd:base,encoding:'utf8',timeout:30000});
+    assert.equal(built.status,0,built.stderr||built.stdout);
+    const check=spawnSync(process.execPath,['--check',output],
+      {cwd:base,encoding:'utf8',timeout:30000});
+    assert.equal(check.status,0,check.stderr||check.stdout);
+    const original=vm.runInNewContext(source+';[a0_0x1ee8cf(),getMultiBuyTarget(7,0)]');
+    const changed=vm.runInNewContext(fs.readFileSync(output,'utf8')+
+      ';[a0_0x1ee8cf(),getMultiBuyTarget(7,0)]');
+    assert.deepEqual(Array.from(changed),Array.from(original));
+    assert.match(fs.readFileSync(output,'utf8'), /getMultiBuyTarget\(_0x2481f7,_0x465d14\?0:1,_hoistOldCost\)/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
