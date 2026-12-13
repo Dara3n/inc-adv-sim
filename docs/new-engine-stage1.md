@@ -1,6 +1,6 @@
 # New simulation engine — stage 1: independent lower-reset transition
 
-**Status: real source reset loops (240 cases) and upper-row reward expressions (480 cases) independently verified on Node 22/24; full buyer/event engine pending.**
+**Status: lower resets, upper rewards, numeric Prestige recurrence, existing-layer split-auto transitions, and manual new-layer initialization independently verified against original game source on Node 22/24. Full game/buyer/event engine pending.**
 
 ## Why this architecture exists
 
@@ -142,6 +142,94 @@ have **not yet** been ported.
 
 ---
 
+## Stage 3: independent Prestige-point recurrence and split-auto transitions
+
+The new \`kernel/prestige-rewards.js\` **independently calculates**
+available Prestige Points for every layer. It does not import the
+original \`getAvailablePrestigePoints()\` function. Inputs are
+\`PrestigeColumns\`, the current game level, numeric Ascension metadata,
+trial 5, the resolved Armory 17 flag, and the Prestige timestamp.
+It derives layer scaling, denominators, current/previous contributions,
+stat costs, rebate exponents, cooldown, clamping, and unlock threshold
+from the given state, preserving original Decimal call order.
+
+The original getter also initializes some options/trials and updates UI
+progress. Those incidental side effects are **not** modeled in this
+numeric pure function. In particular \`armory17\` must be supplied as
+an already-resolved Boolean (its game lookup may mutate options).
+
+\`kernel/prestige-transition.js\` composes that calculation with the
+already-independent upper award and lower reset:
+
+    computed reward -> split-auto eligibility -> upper Decimal.plus ->
+    transfer perk check -> reset every lower layer
+
+This is a **full Prestige-row substate transition**, not a full
+game state transition (heroes, level, experience, combat and outside
+effects still belong to the original game). It never asks the game for
+a reward or purchase decision.
+
+The actual original \`getAvailablePrestigePoints\` function, extracted
+from the pinned \`gniller-literals.js\`, has been run side by side
+with the independent implementation under deterministic fixtures.
+The test compiles the original getter and original \`a0_0x2e6ede\`
+function themselves; browser/combat callbacks are no-ops when
+comparing the strictly scoped Prestige-row substate.
+
+**Verified in GitHub Actions on Node.js 22 and 24:**
+
+- **320** independently computed reward scenarios, **7,358**
+  layer-level numeric rewards matching \`sign/layer/mag\` exactly,
+  plus serialized equality. Inputs include Ascension perk variations,
+  trial 5, Armory 17, cooldown, various level/Decimal regimes.
+- **303** one-event original versus independent Prestige-row
+  transitions, **143** actual Prestige grants, **6,987** rows compared,
+  including positive and zero-transfer cases.
+- **38** persistent sequences comprising **456** consecutive
+  Prestige-row transition attempts, **227** successful grants and
+  **13,272** compared rows. The compact state is retained between
+  events, rather than re-imported from the original after each event.
+- A **diagnostic-only** 600-layer scan cap prevents synthetic
+  non-convergent cases from hanging CI. It is not enabled when
+  \`computeAvailablePrestigePoints\` is used normally.
+
+## Stage 4: independent initialization of new Prestige layers
+
+\`PrestigeColumns.appendNewLayer(...)\` grows the typed columns while
+retaining exact old numeric components. It initializes new row slots
+0–18 with the same four resolved perk flags and preceding-row metadata
+semantics as the original manual new-layer branch. It also creates
+\`options[21][upper]\` when needed and preserves existing custom
+options. Slots absent in the original (including slot 15 and
+conditionally 16/17) remain undefined, not silently turned into
+numeric zero.
+
+\`attemptManualNewLayer(...)\` first computes its own numeric reward
+and checks whether the next layer is available. If it is, it
+constructs the new row and per-layer options independently.
+It still requires the four trial/perk flags to have been resolved
+by its caller.
+
+For differential verification, \`tools/verify-original-prestige-unlocks.js\`
+runs the **actual game initialization block**, extracted from the
+manual Prestige function (excluding later global refresh calls),
+and compares it to the independent kernel.
+
+- **420** real-original-code new-layer constructions matched,
+  including **39,606** numeric component comparisons,
+  existing and new option rows, layer zero, and perk combinations.
+- **90** independent reward-to-new-layer composition checks,
+  of which **24** created a new layer.
+- No local/private save execution required.
+
+The new engine **does not yet** implement the rest of the manual
+Prestige function: eligibility side effects, trial-dependent other
+state resets, time-accounting, combat/experience recalculation and
+recursive purchasing. These must be ported before comparing a full
+game-save hash at individual event boundaries.
+
+---
+
 ## Test against REAL game transitions
 
 `tools/build-reset-slice-probe.js` instruments the exact `for` loop
@@ -195,20 +283,24 @@ Never commit generated game sources, save.txt, or trace files.
 
 ## Next architecture milestones
 
-1. Source-level lower reset and existing-layer upper reward
-   differential checks are complete; the user's first 80 captured
-   real reset events also passed.
-2. Port the eligibility decision, **reward calculation**, and
-   new-layer initialization. Only then will the reward flow be
-   independent of the original engine.
-3. Port the trial-17 purchase loop. Require complete-state exact
-   equality after every root automatic buyer wave.
-4. Store the full wave's numeric state solely in SoA and convert
+1. Compact numeric state, independent lower resets, upper-row
+   rewards, full numeric Prestige-point recurrence and split-auto
+   Prestige-row transitions now pass source-level differential tests.
+2. Manual new-layer initialization and its `options[21]` metadata
+   also pass real-source checks; resolve trial/perk lookup side effects
+   inside the candidate rather than using caller-supplied flags.
+3. Extend the candidate to model **the rest of the game state**:
+   experience, combat/hero resets, clock bookkeeping, and dependent
+   callbacks. Require full-save equality after complete event steps.
+4. Port the complete auto-buyer purchase loop (including trial 17),
+   recursive resets and automatic new-layer unlocks. Compare full
+   save SHA-256 after every root buyer wave.
+5. Store the full wave's numeric state solely in SoA and convert
    to game-compatible objects **only at external boundaries**.
-5. Replace the Decimal arithmetic for common numeric regimes
+6. Replace the Decimal arithmetic for common numeric regimes
    with exact branch-equivalent scalar operations, retaining
    fallback for rare ranges; verify component-level bit equality.
-6. Only then benchmark whole-game savings against the ~8.5s/6h
+7. Only then benchmark whole-game savings against the ~8.5s/6h
    baseline and evaluate whether ×10000 is feasible.
 
 The gates matter: optimizing an isolated reset operation by ×8
