@@ -37,6 +37,7 @@ if(!autoFn.includes('getAvailablePrestigePoints()[_0x45b7a4]')||
   throw Error('Unsupported split auto Prestige source');
 const code=[
   'var i=0,i2=0,a0_0x1ffbfd=null;',
+  'var floorPower=null,floorAmount=null,unitPower=null;' ,
   getFn('renderNumber'),
   exactCombatLog,
   getFn('a0_0x573bbc'),
@@ -47,7 +48,8 @@ const code=[
   getFn('a0_0x2eac57'),
   getFn('a0_0x245104'),
   autoFn,
-  'return function(upper){return a0_0x2e6ede(upper);};'
+  'return function(upper){const applied=a0_0x2e6ede(upper);'+
+    'return {applied,floorPower,floorAmount,unitPower};};'
 ].join('\n');
 const makeReference=new Function(
   'a0_0x4acd01','Decimal','a0_0x140ab5','a0_0x4dab4d',
@@ -140,6 +142,7 @@ const results={
   enemiesRecreated:0,heroesReset:0,datedLogs:0,
   withTrial2:0,
   changedNonPrestigeFields:true,
+  transientCombatFieldsExact:true,
   exactOriginalGameFunction:true,
   sourceFunction:'a0_0x2e6ede',
   note:'Other original post-grant helpers are NOOP in this scoped test'
@@ -157,15 +160,26 @@ for(let t=0;t<400;t++){
     armory17:t%2===0,options:candidate.options,
     upperFlagDefined:typeof before[layer][16]!=='undefined',
     maxLayerScansForTests:500,
-    gameState:candidate
+    gameState:candidate,
+    runtime:{floorPower:null,floorAmount:null,unitPower:null}
   };
   const rewards=computeAvailablePrestigePoints(columns,context);
   const accepted=originalAuto(reference,layer,rewards);
   const received=attemptSplitAutoPrestige(columns,layer,context);
-  if(!!accepted!==received.applied)
+  if(!!accepted.applied!==received.applied)
     throw Error('FULL_AUTO_ACCEPTANCE_MISMATCH '+JSON.stringify({
-      t,layer,expected:accepted,candidate:received.applied
+      t,layer,expected:accepted.applied,candidate:received.applied
     }));
+  for(const field of ['floorPower','floorAmount','unitPower']){
+    const expected=accepted[field],actual=context.runtime[field];
+    if((expected===null)!==(actual===null)||
+       (expected!==null&&(!actual||
+         !['sign','layer','mag'].every(k=>Object.is(expected[k],actual[k]))||
+         JSON.stringify(expected)!==JSON.stringify(actual))))
+      throw Error('FULL_AUTO_TRANSIENT_MISMATCH '+JSON.stringify({
+        t,layer,field,expected,actual
+      }));
+  }
   // The actual independent engine keeps Prestige rows in typed columns.
   // Project them to their game-compatible wire representation ONLY
   // at this comparison boundary.
