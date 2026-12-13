@@ -32,9 +32,13 @@ function generate(input=original){
     const result=spawnSync(process.execPath,[script,dir],{encoding:'utf8'});
     const output=path.join(dir,'gniller-component-cache-keys.js');
     const diagnostic=path.join(dir,'gniller-component-cache-keys-profile.js');
+    const primitive=path.join(dir,'gniller-primitive-cache-keys.js');
+    const primitiveDiagnostic=path.join(dir,'gniller-primitive-cache-keys-profile.js');
     return {status:result.status,stderr:result.stderr,stdout:result.stdout,
       output:fs.existsSync(output)?fs.readFileSync(output,'utf8'):null,
-      diagnostic:fs.existsSync(diagnostic)?fs.readFileSync(diagnostic,'utf8'):null};
+      diagnostic:fs.existsSync(diagnostic)?fs.readFileSync(diagnostic,'utf8'):null,
+      primitive:fs.existsSync(primitive)?fs.readFileSync(primitive,'utf8'):null,
+      primitiveDiagnostic:fs.existsSync(primitiveDiagnostic)?fs.readFileSync(primitiveDiagnostic,'utf8'):null};
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
 function run(code){
@@ -65,6 +69,8 @@ function run(code){
     'a0_0x4f0515=-0;query();',
     'a0_0x4f0515=0;query();',
     'a0_0x4f0515={toString(){return "special";}};query();query();',
+    'a0_0x4f0515=11;a0_0xf14d60=12;a0_0x1ffbfd=13;',
+    'for(let i=0;i<20;i++)query();',
     'return {output,toStrings,keys:[_denomCache.key,_prestigeScaleCache.key],',
     '  counters:typeof _componentKeyCounters==="undefined"?null:_componentKeyCounters};'
   ].join('');
@@ -77,6 +83,10 @@ test('component cache keys preserve values, invalidation and original keys',()=>
   const baseline=run(original),candidate=run(generated.output);
   assert.deepEqual(candidate.output,baseline.output);
   assert.deepEqual(candidate.keys,baseline.keys);
+  assert.doesNotThrow(()=>new Function(generated.primitive));
+  const primitive=run(generated.primitive);
+  assert.deepEqual(primitive.output,baseline.output);
+  assert.deepEqual(primitive.keys,baseline.keys);
   assert.ok(candidate.toStrings<baseline.toStrings/3,
     'expected fewer Decimal-to-string calls, got '+candidate.toStrings+
     ' vs '+baseline.toStrings);
@@ -86,6 +96,12 @@ test('component cache keys preserve values, invalidation and original keys',()=>
   assert.ok(diagnostics.counters.scale.fast>=20);
   assert.ok(diagnostics.counters.denominator.fallback>=3);
   assert.ok(diagnostics.counters.scale.fallback>=4);
+  const primitiveDiag=run(generated.primitiveDiagnostic);
+  assert.deepEqual(primitiveDiag.output,baseline.output);
+  assert.ok(primitiveDiag.counters.denominator.fast>=19);
+  assert.ok(primitiveDiag.counters.scale.fast>=19);
+  assert.ok(primitiveDiag.counters.denominator.fallback>=20);
+  assert.ok(primitiveDiag.counters.scale.fallback>=20);
 });
 test('generator fails closed on unknown source formulas',()=>{
   const bad=generate(original.replace(
@@ -94,6 +110,8 @@ test('generator fails closed on unknown source formulas',()=>{
   assert.notEqual(bad.status,0);
   assert.equal(bad.output,null);
   assert.equal(bad.diagnostic,null);
+  assert.equal(bad.primitive,null);
+  assert.equal(bad.primitiveDiagnostic,null);
 });
 test('generator fails closed when cache invalidation semantics change',()=>{
   const bad=generate(original.replace(
@@ -102,4 +120,6 @@ test('generator fails closed when cache invalidation semantics change',()=>{
   assert.notEqual(bad.status,0);
   assert.equal(bad.output,null);
   assert.equal(bad.diagnostic,null);
+  assert.equal(bad.primitive,null);
+  assert.equal(bad.primitiveDiagnostic,null);
 });
