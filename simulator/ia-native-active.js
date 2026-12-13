@@ -269,6 +269,46 @@ if (process.env.MATH_PROFILE === '1') {
   `,context);
 }
 
+// Diagnostic: classify whole auto-buyer invocations by the number of
+// persisted-stat assignments made by the invocation (including recursion).
+// The wrapper changes no game-save fields; it does add significant overhead.
+if (process.env.BUY_PROFILE_DISTRIBUTION === '1') {
+  if (process.env.BUY_PROFILE !== '1')
+    throw new Error('BUY_PROFILE_DISTRIBUTION=1 requires BUY_PROFILE=1');
+  vm.runInContext(String.raw`
+    var _originalBuyerForDistribution=a0_0x1ee8cf;
+    var _buyerDistribution={
+      depth:0,roots:0,rootsWithBuys:0,rootsWithoutBuys:0,
+      maxBuysInRoot:0,longestConsecutiveNoBuyRoots:0,
+      currentNoBuyRoots:0,groups:{'0':0,'1':0,'2-4':0,'5-9':0,'10-19':0,'20-49':0,'50+':0}
+    };
+    a0_0x1ee8cf=function(...args){
+      const root=(_buyerDistribution.depth++===0);
+      const before=root?_buyProbe.singleBuys+_buyProbe.splitBuys:0;
+      try { return _originalBuyerForDistribution(...args); }
+      finally {
+        _buyerDistribution.depth--;
+        if(root){
+          const p=_buyerDistribution;
+          const buys=_buyProbe.singleBuys+_buyProbe.splitBuys-before;
+          p.roots++;
+          if(buys===0){
+            p.rootsWithoutBuys++;p.currentNoBuyRoots++;
+            p.longestConsecutiveNoBuyRoots=Math.max(
+              p.longestConsecutiveNoBuyRoots,p.currentNoBuyRoots);
+          }else{
+            p.rootsWithBuys++;p.currentNoBuyRoots=0;
+          }
+          p.maxBuysInRoot=Math.max(p.maxBuysInRoot,buys);
+          const bin=buys===0?'0':buys===1?'1':buys<5?'2-4':
+            buys<10?'5-9':buys<20?'10-19':buys<50?'20-49':'50+';
+          p.groups[bin]++;
+        }
+      }
+    };
+  `,context);
+}
+
 const snapshot = () => vm.runInContext(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
@@ -340,7 +380,8 @@ const benchRecord = record => ({
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
   ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {}),
   ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {}),
-  ...(process.env.MATH_PROFILE === '1' ? {mathProfile: vm.runInContext('JSON.parse(JSON.stringify(_mathProbe))',context)} : {})
+  ...(process.env.MATH_PROFILE === '1' ? {mathProfile: vm.runInContext('JSON.parse(JSON.stringify(_mathProbe))',context)} : {}),
+  ...(process.env.BUY_PROFILE_DISTRIBUTION === '1' ? {buyerDistribution: vm.runInContext('JSON.parse(JSON.stringify(_buyerDistribution))',context)} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
