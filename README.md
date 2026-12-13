@@ -351,3 +351,34 @@ HOURS=6 REPEATS=2 node tools/compare-next.js | tee benchmark-next.log
 El benchmark utiliza `STEP=1000`, `RENDER=0`, `SCALE=1`, `CACHE_PRESTIGE=1` y `CACHE_ASCENSION=1` en los tres casos. Así **solo cambian las dos optimizaciones bajo ensayo**. El resultado `SUMMARY` incluye la mediana, aceleración y hash comprobado. El benchmark interrumpe con código 2 si se encuentra una diferencia en el estado completo serializado.
 
 Mantén `BONUS_REUSE=0` y `CACHE_ASCENSION_FAST=0` si necesitas la referencia anterior mientras no se hayan completado las pruebas de integración prolongadas.
+
+
+## Multiplicación especializada de Decimal (FAST_MUL=1)
+
+Un perfil del simulador con todas las optimizaciones previas activadas identifica `Decimal.prototype.mul` como el principal punto caliente (~11,6 % de las muestras propias). `tools/fast-decimal-mul.js` genera `break_eternity-fastmul.min.js` a partir de la biblioteca original, **sin sobrescribirla**.
+
+Se han añadido rutas rápidas para operandos `Decimal` con componentes finitos y combinaciones frecuentes de `layer`: (0,0), (2,0), (0,2), (1,0) y (0,1). Los casos restantes mantienen la implementación original. Se preservan las construcciones matemáticas de `break_eternity` (incluida la normalización del resultado), y el generador falla explícitamente si la implementación original no coincide con la versión analizada.
+
+Pruebas locales con el savefile de referencia: dos pares A/B de 3 horas conservaron el SHA-256 completo y ahorraron alrededor del 4 % del tiempo. En cinco pares de 1 hora, las medianas fueron 2,732 s (referencia) y **2,654 s** (versión especializada), ~2,9 % menos; hubo variación entre repeticiones. En una comparación de seis horas, la mejora fue solo de ~0,7 %. **Es una variante experimental, no una aceleración garantizada**. Necesita validación en otros estados, particularmente con `Decimal` de capas y signos extremos.
+
+Bloque completo para regenerar y verificar en tu ordenador:
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/fast-decimal-mul.js incremental-adventures
+node --test tests/smoke.test.js
+
+# A/B alterno, con todas las demás optimizaciones activadas
+# y comparación obligatoria del SHA-256 completo:
+HOURS=1 REPEATS=5 node tools/compare-fast-mul.js | tee benchmark-fast-mul.log
+
+# Validación adicional más larga:
+HOURS=6 REPEATS=2 node tools/compare-fast-mul.js | tee benchmark-fast-mul-6h.log
+```
+
+Deja `FAST_MUL=0` (valor predeterminado) para usar la biblioteca original. Usa `FAST_MUL=1` solo cuando el transformador haya generado el archivo y la comprobación de hashes coincida; no afecta al `STEP=1000`.
