@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'analyze-buyer-corpus.js', 'inspect-buyer-corpus.js', 'prefix-reset-prototype.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reuse-multibuy-old-cost.js', 'compare-multibuy-old-cost.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'analyze-buyer-corpus.js', 'inspect-buyer-corpus.js', 'prefix-reset-prototype.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -800,4 +800,31 @@ test('prefix range-reset microkernel matches eager numeric state', () => {
     .map(s=>JSON.parse(s.slice(5)));
   assert.equal(lines.length,3);
   assert.ok(lines.every(item=>item.componentsExact===true&&item.layers===64));
+});
+
+
+test('passing a previously computed old cost into multibuy preserves complete state', {
+  skip: !fixturesAvailable && 'requires local save.txt and game source files'
+}, () => {
+  const built=spawnSync(process.execPath,[
+    path.join(base,'tools','reuse-multibuy-old-cost.js'),gameDir
+  ],{cwd:base,encoding:'utf8',timeout:30000});
+  assert.equal(built.status,0,built.stderr||built.stdout);
+  const run = shortcut => {
+    const result=spawnSync(process.execPath,[engine,gameDir,save,'0.5'],{
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
+        LITERALS:'1',HOIST:'1',DENOM:'1',SCALE:'1',BONUS_REUSE:'1',
+        SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',CACHE_ASCENSION:'1',
+        CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',FAST_INVERSE:'0',
+        NO_PANEL:'1',BUYER_MEMO:'1',TABLE_KEYS_ONCE:'1',
+        RESET_SEED_HOIST:'1',MULTIBUY_OLD_COST:shortcut?'1':'0',HASH:'1'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1).stateSHA256;
+  };
+  assert.equal(run(false),run(true));
 });
