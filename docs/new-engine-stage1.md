@@ -1,6 +1,6 @@
 # New simulation engine — stage 1: independent lower-reset transition
 
-**Status: real original-source reset-loop differential verified (240 cases, Node 22/24); full independent game engine still pending.**
+**Status: real source reset loops (240 cases) and upper-row reward expressions (480 cases) independently verified on Node 22/24; full buyer/event engine pending.**
 
 ## Why this architecture exists
 
@@ -85,6 +85,63 @@ source logic validation with complete-game/savefile equivalence.
 
 ---
 
+## Stage 2: independently execute upper Prestige rewards
+
+The same `PrestigeColumns` implementation now exposes
+`awardUpper(upper,reward,timestamp,mode)`. It performs the
+original `Decimal.plus` operation on the upper-row balance and
+updates the exact upper-row timestamp. The reward is passed as
+`sign/layer/mag` binary64 components, rather than being parsed
+from a JSON string.
+
+Two source branches are supported:
+
+- `auto`: successful split-auto Prestige reward.
+- `manualExisting`: manual Prestige on an **already-existing**
+  upper layer, where the original game adds the gained points.
+
+Creating a **new** manual Prestige layer remains out of scope:
+that original branch initializes extra fields, updates options,
+and mutates gameplay clocks; treating it as an addition would
+be incorrect.
+
+`tools/build-upper-reward-probe.js` instruments the exact
+`Decimal.plus` and timestamp statements in those two game
+branches. It reads `gniller-reset-slice-probe.js` and emits
+`gniller-reset-upper-reward-probe.js`. For manual Prestige,
+the probe deliberately skips the new-layer initialization path.
+`tools/verify-upper-rewards.js` checks captured upper rewards
+against the independent SoA implementation. The existing
+`run-reset-slice-check.js` orchestrator now captures and verifies
+**both** lower resets and upper rewards in the same optional
+single local run.
+
+More importantly, this stage is independently tested in CI
+against a pinned copy of the real original minified game
+and its original `break_eternity` library:
+
+- `tools/verify-original-upper-rewards.js` extracts and runs
+  the actual upper-row assignment and timestamp expressions,
+  compares original versus instrumented hooks, and then compares
+  each result with the independent typed-array kernel.
+- **480 real-source upper rewards** (240 auto, 240 manual-existing)
+  passed, including **41,040 exact Decimal component checks**
+  and corresponding serialized-value comparisons.
+- `tests/soa-real-decimal.test.js` exercises **1,000**
+  deterministic input configurations with the real
+  `break_eternity`, verifying 1,000 lower-reset and 1,000
+  upper-reward results across ordinary and layered numbers.
+- Latest GitHub Actions on Node.js 22 and 24 succeeded;
+  those tests require **no user save or local execution**.
+
+The original game still computes the *size* of the gained reward.
+The new kernel currently receives that exact Decimal value as
+a numeric component triple. Thus the reward is independently
+**applied**, but the gain calculation and eligibility decision
+have **not yet** been ported.
+
+---
+
 ## Test against REAL game transitions
 
 `tools/build-reset-slice-probe.js` instruments the exact `for` loop
@@ -138,10 +195,12 @@ Never commit generated game sources, save.txt, or trace files.
 
 ## Next architecture milestones
 
-1. Validate both reset modes and *at least* a few dozen real lower
-   resets. Any mismatch is a blocker; fix the rules before optimizing.
-2. Port the upper-layer reward and affordability decision, passing
-   no outcome data from the reference engine to the candidate.
+1. Source-level lower reset and existing-layer upper reward
+   differential checks are complete; the user's first 80 captured
+   real reset events also passed.
+2. Port the eligibility decision, **reward calculation**, and
+   new-layer initialization. Only then will the reward flow be
+   independent of the original engine.
 3. Port the trial-17 purchase loop. Require complete-state exact
    equality after every root automatic buyer wave.
 4. Store the full wave's numeric state solely in SoA and convert
