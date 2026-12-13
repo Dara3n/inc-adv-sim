@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'compare-buyer-wave-traces.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -733,4 +733,18 @@ test('direct V8 context matches sandboxed vm complete state', {
     return entries.map(item=>item.stateSHA256);
   };
   assert.deepEqual(run(false),run(true));
+});
+
+
+test('typed-array reset prototype matches Decimal state components at checkpoints', {
+  skip: !fixturesAvailable && 'requires local Decimal game source file'
+}, () => {
+  const script=path.join(base,'tools','reset-soa-prototype.js');
+  const result=spawnSync(process.execPath,[script,gameDir],{
+    cwd:base,encoding:'utf8',timeout:30000,
+    env:{...process.env,LAYERS:'64',WAVES:'300'}
+  });
+  assert.equal(result.status,0,result.stderr||result.stdout);
+  assert.match(result.stdout,/"componentExact":true/);
+  assert.match(result.stdout,/"scope":"isolated reset writes only, not a full-game acceleration"/);
 });
