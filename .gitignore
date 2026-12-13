@@ -49,3 +49,8 @@ gniller-buyer-budget-keys.js
 
 # Generated from local licensed game source for reset-seed experiments
 gniller-reset-seed-hoist.js
+
+# Private diagnostic traces may include the full personal save file
+buyer-corpus*.jsonl
+buyer-trace*.jsonl
+private-buyer-corpus*.jsonl
