@@ -110,3 +110,49 @@ layers, and verified fallbacks when conditions change. It must be
 validated against the original transition at many intermediate
 checkpoints and should initially be a separate experimental backend,
 not a replacement for the exact simulator.
+
+
+## Distribution of productive auto-buyer invocations
+
+The `BUY_PROFILE_DISTRIBUTION=1` mode (requires `BUY_PROFILE=1`)
+wraps the actual auto-buyer and observes persisted upgrade assignments made
+by each **root** call, counting all recursive calls as part of their root.
+No save-state fields are modified. `buyerDistribution` is emitted at each
+`BENCH` checkpoint; `HASH=1` should remain identical to the unwrapped
+engine. The diagnostic wrappers add overhead and must not be used for
+performance benchmarks.
+
+In the same reference save, over 30 minutes at `STEP=1000`:
+
+| Metric | Value |
+| --- | ---: |
+| Root buyer invocations | 1,543 |
+| Roots with at least one purchased-stat assignment | **1,290 (83.6%)** |
+| Roots with no purchased-stat assignment | 253 (16.4%) |
+| Longest contiguous run of roots with no purchased-stat assignment | **5** |
+| Total purchased-stat assignments | 70,581 |
+| Maximum assignments within a single root | 106 |
+
+The histogram of purchased-stat assignments per root:
+
+| Assignments | Number of root calls |
+| --- | ---: |
+| 0 | 253 |
+| 1 | 22 |
+| 2–4 | 32 |
+| 5–9 | 77 |
+| 10–19 | 110 |
+| 20–49 | 344 |
+| 50+ | **705** |
+
+This shows that an event scheduler cannot skip most buyer invocations
+without losing valid state transitions. Even an ideal fast path for all
+no-buy invocations could only eliminate **16.4% of buyer calls** in this
+period, before accounting for all other game work. The next frontier is
+to optimize the *productive transition*—the 70,581 actual assignments—
+rather than only the candidate checks.
+
+To profile the productive/idle distribution, generate the normal
+`gniller-buy-probe.js` and run the simulator with `BUY_PROFILE=1`,
+`BUY_PROFILE_DISTRIBUTION=1`, `UI=0`, `HASH=1`. The output contains
+`buyerDistribution` in addition to the basic purchase counters.
