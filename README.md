@@ -415,3 +415,12 @@ La comparación exige coincidencia del `stateSHA256` completo con `RENDER=0` en 
 Una instrumentación local de la partida de referencia con `STEP=1000` mostró, en 21.600 pasos de seis horas, cambios en las mejoras de las capas en **15.617 pasos**; la longitud máxima de un intervalo observado sin cambios fue de **5 segundos**. El número de capas cambió en 14.749 pasos. Son muestras de los estados **al final de cada paso**, no un historial completo de todos los acontecimientos internos; por ello no pueden demostrar que un salto de cinco segundos sea seguro. Esto apunta a que un avance temporal por bloques necesitaría predecir compras y reinicios, no simplemente aprovechar períodos largos de estado constante.
 
 La alternativa de alto potencial es estudiar la propagación entre capas como una **recurrencia triangular por evento**, manteniendo exacto el procesamiento de compras y reinicios. Solo después tendría sentido intentar resolver bloques de eventos matemáticamente.
+
+
+## Investigación hacia ×10.000: batching de acontecimientos
+
+El prototipo `tools/prestige-batch-prototype.js` contrasta la generación pasiva secuencial con una fórmula cerrada por bloques. Se verificaron 315 configuraciones con enteros exactos; con `break_eternity` aparecieron pequeñas divergencias numéricas en 86/420 comparaciones, y la fórmula directa solo resultó más rápida para bloques suficientemente largos (~128 acontecimientos con 64 capas en el microbenchmark).
+
+`tools/probe-passive-stability.js` genera una variante instrumental de la partida real, seleccionada con `EVENT_PROFILE=1`. Desde la partida de referencia, durante seis horas se observaron 873 acontecimientos pasivos y ninguna pareja consecutiva con la misma firma de mejoras/capas; 203 transiciones cambiaron el número de capas y las otras 669 cambiaron la firma manteniendo el número de capas. **No se ha incorporado batching aproximado al simulador principal.**
+
+Todos los resultados, las hipótesis matemáticas, los límites de precisión y los comandos están en [docs/prestige-batching.md](docs/prestige-batching.md). Para ejecutar solo las pruebas matemáticas sin la partida local: `node tools/prestige-batch-prototype.js --integer-only`.
