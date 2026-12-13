@@ -424,3 +424,35 @@ El prototipo `tools/prestige-batch-prototype.js` contrasta la generación pasiva
 `tools/probe-passive-stability.js` genera una variante instrumental de la partida real, seleccionada con `EVENT_PROFILE=1`. Desde la partida de referencia, durante seis horas se observaron 873 acontecimientos pasivos y ninguna pareja consecutiva con la misma firma de mejoras/capas; 203 transiciones cambiaron el número de capas y las otras 669 cambiaron la firma manteniendo el número de capas. **No se ha incorporado batching aproximado al simulador principal.**
 
 Todos los resultados, las hipótesis matemáticas, los límites de precisión y los comandos están en [docs/prestige-batching.md](docs/prestige-batching.md). Para ejecutar solo las pruebas matemáticas sin la partida local: `node tools/prestige-batch-prototype.js --integer-only`.
+
+
+## Investigación ×10.000: instrumentación de compras automáticas
+
+`tools/probe-auto-purchases.js` genera `gniller-buy-probe.js` a partir de `gniller-no-prestige-ui.js`. Inserta contadores en los dos puntos de asignación de mejoras de prestigio y en la rama de desbloqueo. Con `BUY_PROFILE=1` aparece el campo `buyProfile` en los resultados `BENCH`, que incluye `autoCalls`, `unlockAttempts`, `singleBuys`, `splitBuys`, las 12 capas que más compras realizan y el número total de capas con compras. Los contadores son diagnósticos; su ejecución modifica únicamente globals temporales, no la partida guardada.
+
+En el savefile de referencia durante una hora a `STEP=1000`: 5.538 llamadas al automatizador, 2.406 entradas en la rama de desbloqueo, 141.840 compras individuales, cero compras divididas y 106 capas que compraron alguna mejora. Esto equivale a **25,61 asignaciones de mejoras por llamada**. El estado serializado final (SHA-256) coincidió al comparar el motor con y sin instrumentación en las pruebas locales. Consulta [docs/autobuy-research.md](docs/autobuy-research.md) para el análisis y las líneas de investigación.
+
+**Todos los comandos juntos** (el perfil añade sobrecoste; no usar para medir aceleración):
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node tools/probe-auto-purchases.js incremental-adventures
+node --test tests/smoke.test.js
+
+UI=0 SAVE=0 RENDER=0 STEP=1000 \
+LITERALS=1 HOIST=1 DENOM=1 SCALE=1 \
+BONUS_REUSE=1 SKIP_PRESTIGE_UI=1 \
+CACHE_PRESTIGE=1 CACHE_ASCENSION=1 \
+CACHE_ASCENSION_FAST=1 FAST_MUL=0 \
+BUY_PROFILE=1 HASH=1 \
+node simulator/ia-native-active.js incremental-adventures save.txt 1 \
+| tee benchmark-buys.log
+```
+
+**Hallazgo negativo:** con el motor de referencia, usar `STEP=5000` o `STEP=10000` desde el mismo savefile no proporcionó un salto importante de velocidad en una prueba de 0,1 horas: ~0,74 s con `STEP=1000` frente a ~0,62 s con pasos grandes. Los pasos grandes cambiaron además el número de capas de 67 a 65 y los AP finales. Por tanto, aumentar el tamaño del paso no debe confundirse con un batching algorítmico fiable.
