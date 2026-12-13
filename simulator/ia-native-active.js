@@ -51,7 +51,10 @@ Object.assign(context, {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const gameFilename = process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+if (process.env.BUY_COST_HOIST === '1' && (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
+  throw new Error('BUY_COST_HOIST=1 requires SKIP_PRESTIGE_UI=1 and UI=0');
+}
 if (process.env.BUYER_MEMO === '1' && (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
   throw new Error('BUYER_MEMO=1 requires SKIP_PRESTIGE_UI=1 and UI=0');
 }
