@@ -38,4 +38,35 @@ function attemptSplitAutoPrestige(columns,upper,context) {
     transfers:reset?.transfers||false};
 }
 
-module.exports={attemptSplitAutoPrestige};
+/**
+ * Independent numeric new-layer creation from computed available rewards.
+ * Does NOT model the manual Prestige function's hero/experience resets,
+ * gameplay cache refreshes, passive time accounting, or recursive buyer.
+ */
+function attemptManualNewLayer(columns,context) {
+  if(!columns||!context||typeof context!=='object'||
+     !Array.isArray(context.perks)||
+     context.perks.length<4||
+     context.perks.slice(0,4).some(v=>typeof v!=='boolean'))
+    throw new TypeError('Manual unlock requires four resolved perk flags');
+  const upper=columns.length;
+  const rewards=computeAvailablePrestigePoints(columns,context);
+  if(rewards[upper]===undefined)
+    return {created:false,upper,availableRewards:rewards.length};
+  // This is the manual Prestige "typeof prestige[upper]===undefined"
+  // branch. The trial/perk lookup is resolved by the caller, but the
+  // option-row creation and all Prestige slots are original semantics.
+  let options=context.options;
+  if(upper>0 && options===undefined){
+    options=[];
+    context.options=options;
+  }
+  const value=rewards[upper];
+  const reward={sign:value.sign,layer:value.layer,mag:value.mag};
+  const created=columns.appendNewLayer(reward,context.perks,{
+    now:context.now,options:upper>0?options:null
+  });
+  return {...created,reward,availableRewards:rewards.length};
+}
+
+module.exports={attemptSplitAutoPrestige,attemptManualNewLayer};
