@@ -619,3 +619,36 @@ be tested.
 
 The CPU profile, transformation chains and their limitations are
 documented in [docs/x10k-profile.md](docs/x10k-profile.md).
+
+
+## Differential oracle at every auto-buyer wave (×10,000 research)
+
+The opt-in `BUY_TRACE_PATH` diagnostic captures the complete serialized-save
+SHA-256 **after every root `a0_0x1ee8cf` call**, including all nested buyer
+calls. This is stronger than comparing only at hour boundaries, where
+divergent trajectories can briefly reconverge after resets.
+
+`tools/compare-buyer-wave-traces.js` starts two independent engines from
+the same save, compares event times/arguments/hashes, and shows the **first
+divergent wave**, including a field-level state diff. It has two modes:
+
+- `BUY_VARIANT=cost`: previous buyer versus old/new cost hoisting.
+- `BUY_VARIANT=full`: previous buyer versus cost+budget+table keys.
+
+The tool is **not a speed benchmark**. JSON serialization and synchronous
+file writes at every buyer event make both variants slower. With
+`KEEP_TRACE=1`, trace files will contain the complete private save
+state; never publish them.
+
+After generating all the sources through `hoist-prestige-table-keys.js`:
+
+```bash
+HOURS=0.1 BUY_VARIANT=cost node tools/compare-buyer-wave-traces.js
+HOURS=0.1 BUY_VARIANT=full node tools/compare-buyer-wave-traces.js
+HOURS=1 TRACE_MAX=10000 BUY_VARIANT=full \
+  node tools/compare-buyer-wave-traces.js
+```
+
+See [docs/buyer-event-oracle.md](docs/buyer-event-oracle.md) for all
+flags, coverage limitations and how to use this as a reference oracle
+when implementing a new batch or native purchase kernel.
