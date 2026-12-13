@@ -171,18 +171,24 @@ runGame(
 // This is not a general memoization: it assumes repeated calls during a tick
 // have identical prestige inputs. The cache holds only the latest result.
 if (process.env.CACHE_PRESTIGE === '1') {
+  const hasPrefixQuery=process.env.PRESTIGE_PREFIX_QUERY === '1';
+  const extraParameter=hasPrefixQuery?',targetIndex=undefined':'';
+  const extraKey=hasPrefixQuery?"+':'+targetIndex":'';
+  const extraArgument=hasPrefixQuery?',targetIndex':'';
   runGame(`var _originalPrestige=getAvailablePrestigePoints;
     var _prestigeCache={key:null,value:null,hits:0,misses:0};
-    getAvailablePrestigePoints=function(arg=false){
+    getAvailablePrestigePoints=function(arg=false${extraParameter}){
       const p=a0_0x4acd01.prestige;
-      const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0);
+      const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0)${extraKey};
       if(_prestigeCache.key===key){_prestigeCache.hits++;return _prestigeCache.value;}
       _prestigeCache.misses++;
-      const value=_originalPrestige(arg);
+      const value=_originalPrestige(arg${extraArgument});
       _prestigeCache.key=key;_prestigeCache.value=value;
       return value;
     };`, context);
 }
+if (process.env.PRESTIGE_CACHE_PROFILE === '1' && process.env.CACHE_PRESTIGE !== '1')
+  throw Error('PRESTIGE_CACHE_PROFILE=1 requires CACHE_PRESTIGE=1');
 
 // Experimental cache for Ascension Points. Crucially, internal tickClock differs
 // from external virtualNow during offline catch-up (multiple game events per step).
@@ -531,6 +537,9 @@ const buyProfile = () => runGame(`
   })()
 `, context);
 const benchRecord = record => ({
+  ...(process.env.PRESTIGE_CACHE_PROFILE === '1' ? {
+    prestigeCacheProfile: runGame('({hits:_prestigeCache.hits,misses:_prestigeCache.misses})',context)
+  } : {}),
   ...record,
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
