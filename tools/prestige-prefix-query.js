@@ -23,6 +23,13 @@ try{
      !fn.includes('if(_skipUIcalc){') ||
      !fn.includes('getAvailableAscensionPoints();'))
     throw Error('Unsupported Prestige layer loop/headless UI side-effect structure');
+  // Prove the loop's table accesses have the documented forward-recurrence
+  // form: initialize layer zero; read only layer i-1; write only layer i.
+  // If this changes in a future game version, prefix truncation is unsafe.
+  const tableIndices=[...fn.matchAll(/_0x542c87\[([^\]]+)\]/g)].map(m=>m[1]);
+  if(JSON.stringify(tableIndices)!==
+     JSON.stringify(['0x0','_0x4001b8-0x1','_0x4001b8']))
+    throw Error('Unsupported Prestige recurrence: unexpected layer-table dependencies');
 
   // A call with a nonnegative layer index uses the exact original loop,
   // but stops AFTER the requested layer has been evaluated. The getter is
