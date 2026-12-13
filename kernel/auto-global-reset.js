@@ -20,6 +20,13 @@ function applySplitAutoGlobalCore(state,columns) {
      !Array.isArray(state.combatLog)||!state.highestFloor||
      typeof state.highestFloor.dividedBy!=='function')
     throw new TypeError('Expected saved hero, floor and combat-log state');
+  if(state.options?.[8]!=0 && state.options?.[10]==0 &&
+     !Number.isFinite(state.lastTimeStamp))
+    throw new TypeError('Timestamped combat log requires lastTimeStamp');
+  for(const hero of state.heroes){
+    if(!hero||typeof hero!=='object')
+      throw new TypeError('Invalid hero state');
+  }
   const Decimal=columns.Decimal;
   const one=new Decimal(1),zero=new Decimal(0);
 
@@ -31,8 +38,6 @@ function applySplitAutoGlobalCore(state,columns) {
     let message='You\x27ve respawned at floor '+
       '<span style="font-weight: 600;">1</span>';
     if(state.options?.[10]==0){
-      if(!Number.isFinite(state.lastTimeStamp))
-        throw new TypeError('Timestamped combat log requires lastTimeStamp');
       // The game's headless vm.Date() defaults to the input save's
       // lastTimeStamp. getHours/getMinutes/getSeconds use the process
       // timezone, just as the original library does.
@@ -61,11 +66,8 @@ function applySplitAutoGlobalCore(state,columns) {
   else
     state.heroAmountMultiplier=one;
 
-  for(const hero of state.heroes){
-    if(!hero||typeof hero!=='object')
-      throw new TypeError('Invalid hero state');
+  for(const hero of state.heroes)
     hero.currentHealth=zero;
-  }
   return {respawned:true,heroesReset:state.heroes.length,
     heroAmountMultiplier:state.heroAmountMultiplier};
 }
