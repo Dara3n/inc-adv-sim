@@ -325,7 +325,9 @@ bookkeeping sequence:
   distinct from serialized state.
 
 If \`attemptManualNewLayer\` is given a full \`gameState\` and
-\`runtime.globalI\`, it appends the compact new row and option data,
+\`runtime.globalI\`, it **resolves four unlock-perk flags from the
+saved \`gameState.perks\`**, rather than requiring caller-supplied
+Boolean answers. It then appends the compact new row and option data,
 executes the new bookkeeping kernel, and sets row[18] to the
 **advanced** tick clock (not the clock at which the reward was
 calculated). When neither is supplied, the previous numeric-only
@@ -341,7 +343,10 @@ against the standalone implementation.
 **365 perk-11**, **75 clamp-to-500**, **106 global-i special**,
 **170 absent-stats** and **680 existing-stats** cases.
 The serialized saved-state fields and Decimal stat components match
-exactly. A generic independent test in
+exactly. The unlock-composition test also exercised **45** calls with
+persisted \`gameState\`, including **9** new-layer creations, using
+internally resolved perk flags and verifying clock advancement and the
+post-advance new-row timestamp. A generic independent test in
 \`tests/soa-manual-unlock-clock.test.js\` also covers fail-closed paths.
 
 This verifies the **clock/stats subcomponent** independently.
