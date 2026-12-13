@@ -72,7 +72,8 @@ function run(code){
     'a0_0x4f0515=11;a0_0xf14d60=12;a0_0x1ffbfd=13;',
     'for(let i=0;i<20;i++)query();',
     'return {output,toStrings,keys:[_denomCache.key,_prestigeScaleCache.key],',
-    '  counters:typeof _componentKeyCounters==="undefined"?null:_componentKeyCounters};'
+    '  counters:typeof _componentKeyCounters!=="undefined"?_componentKeyCounters:',
+    '    typeof _primitiveKeyCounters!=="undefined"?_primitiveKeyCounters:null};'
   ].join('');
   return new Function(setup+code+steps)();
 }
