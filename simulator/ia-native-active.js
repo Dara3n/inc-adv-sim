@@ -316,6 +316,83 @@ if (process.env.BUY_PROFILE_DISTRIBUTION === '1') {
   `,context);
 }
 
+// Diagnostic: describe the complete wave of Prestige Layer balance/stat
+// mutations caused by one root automatic-buyer invocation (including its
+// recursive calls). The snapshots copy Decimal components; never references.
+// This is intentionally expensive and must not be used in timing benchmarks.
+if (process.env.BUY_WAVE_PROFILE === '1') {
+  if (process.env.UI !== '0')
+    throw new Error('BUY_WAVE_PROFILE=1 requires UI=0');
+  if (process.env.BUY_PROFILE_DISTRIBUTION === '1')
+    throw new Error('BUY_WAVE_PROFILE conflicts with BUY_PROFILE_DISTRIBUTION');
+  vm.runInContext(String.raw`
+    var _wave={depth:0,roots:0,changedRoots:0,layerCountChanged:0,floorChanged:0,
+      resetCalls:0,prestigeCalls:0,totalTouchedLayers:0,
+      totalTouchedBalances:0,totalTouchedStats:0,maxTouchedLayers:0,
+      layerHist:{'0':0,'1':0,'2-4':0,'5-9':0,'10-19':0,'20-49':0,'50+':0}};
+    function _waveScalar(d){
+      return d&&typeof d==='object'&&typeof d.sign==='number'&&
+        typeof d.layer==='number' ? [d.sign,d.layer,d.mag] : d;
+    }
+    function _waveSnapshot(){
+      const s=a0_0x4acd01;
+      return {floor:_waveScalar(s.floor),
+        p:(s.prestige||[]).map(r=>r?[
+          _waveScalar(r[0]),_waveScalar(r[1]),_waveScalar(r[2]),
+          _waveScalar(r[3]),_waveScalar(r[4]),_waveScalar(r[5]),
+          _waveScalar(r[17]),_waveScalar(r[18])
+        ]:null)};
+    }
+    function _waveEq(a,b){
+      if(Array.isArray(a)&&Array.isArray(b))
+        return a.length===b.length&&a.every((x,j)=>Object.is(x,b[j]));
+      return Object.is(a,b);
+    }
+    const _waveBuyer=a0_0x1ee8cf;
+    a0_0x1ee8cf=function(...args){
+      const root=_wave.depth===0,before=root?_waveSnapshot():null;
+      _wave.depth++;
+      try{return _waveBuyer.apply(this,args);}finally{
+        _wave.depth--;
+        if(root){
+          _wave.roots++;
+          const after=_waveSnapshot();
+          if(before.p.length!==after.p.length)_wave.layerCountChanged++;
+          if(!_waveEq(before.floor,after.floor))_wave.floorChanged++;
+          let layers=0,bals=0,stats=0;
+          for(let j=0;j<Math.max(before.p.length,after.p.length);j++){
+            const a=before.p[j],b=after.p[j];
+            if(!a||!b){if(a!==b){layers++;bals++;stats+=5;}continue;}
+            let different=false;
+            if(!_waveEq(a[0],b[0])){bals++;different=true;}
+            for(let k=1;k<=5;k++)if(!_waveEq(a[k],b[k])){stats++;different=true;}
+            if(!_waveEq(a[6],b[6])||!_waveEq(a[7],b[7]))different=true;
+            if(different)layers++;
+          }
+          if(layers)_wave.changedRoots++;
+          _wave.totalTouchedLayers+=layers;
+          _wave.totalTouchedBalances+=bals;
+          _wave.totalTouchedStats+=stats;
+          _wave.maxTouchedLayers=Math.max(_wave.maxTouchedLayers,layers);
+          const bin=layers===0?'0':layers===1?'1':layers<5?'2-4':
+            layers<10?'5-9':layers<20?'10-19':layers<50?'20-49':'50+';
+          _wave.layerHist[bin]++;
+        }
+      }
+    };
+    const _waveReset=a0_0x2e6ede;
+    a0_0x2e6ede=function(...args){
+      if(_wave.depth>0)_wave.resetCalls++;
+      return _waveReset.apply(this,args);
+    };
+    const _wavePrestige=prestige;
+    prestige=function(...args){
+      if(_wave.depth>0)_wave.prestigeCalls++;
+      return _wavePrestige.apply(this,args);
+    };
+  `,context);
+}
+
 const snapshot = () => vm.runInContext(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
@@ -388,7 +465,8 @@ const benchRecord = record => ({
   ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {}),
   ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {}),
   ...(process.env.MATH_PROFILE === '1' ? {mathProfile: vm.runInContext('JSON.parse(JSON.stringify(_mathProbe))',context)} : {}),
-  ...(process.env.BUY_PROFILE_DISTRIBUTION === '1' ? {buyerDistribution: vm.runInContext('JSON.parse(JSON.stringify(_buyerDistribution))',context)} : {})
+  ...(process.env.BUY_PROFILE_DISTRIBUTION === '1' ? {buyerDistribution: vm.runInContext('JSON.parse(JSON.stringify(_buyerDistribution))',context)} : {}),
+  ...(process.env.BUY_WAVE_PROFILE === '1' ? {buyerWaveProfile: vm.runInContext('JSON.parse(JSON.stringify(_wave))',context)} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
