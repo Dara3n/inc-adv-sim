@@ -642,6 +642,8 @@ test('buyer wave profiler captures layer mutations without changing save state',
   assert.ok(wave.roots>0);
   assert.equal(wave.roots,Object.values(wave.layerHist).reduce((a,b)=>a+b,0));
   assert.ok(wave.changedRoots<=wave.roots);
+  assert.equal(wave.contiguousRoots+wave.scatteredRoots,wave.changedRoots);
+  assert.ok(wave.prefixRoots<=wave.contiguousRoots);
   assert.ok(wave.maxTouchedLayers>=0);
 });
 
