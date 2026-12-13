@@ -100,7 +100,7 @@ class PrestigeColumns {
 
     const upperTail = this.tail[upper];
     const flag = upperTail[16-6];
-    const transfers = mode === 'manual' ? flag === 1 : flag !== undefined;
+    const transfers = mode === 'manual' ? flag == 1 : flag !== undefined;
     const zero = new this.Decimal(0);
     let seed = zero;
     if (transfers) {
