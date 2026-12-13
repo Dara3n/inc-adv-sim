@@ -107,14 +107,62 @@ try{
     return out;
   }
 
+
+  // The actual three ascension modifier globals in this game version
+  // are null or small integer counters, not Decimal objects. This second
+  // variant uses a much cheaper, fully inlined primitive-only fast path.
+  // Any object (including Decimal) takes the exact original String path.
+  function generatePrimitive(instrumented){
+    let out=source;
+    for(const t of targets){
+      const mods=t.counter==='denominator'
+        ?['a0_0x4f0515','a0_0x1ffbfd']
+        :['a0_0x4f0515','a0_0xf14d60','a0_0x1ffbfd'];
+      const locals=mods.map((_,i)=>'_cacheMod'+i);
+      const declarations=mods.map((x,i)=>'const '+locals[i]+'='+x+';').join('');
+      const safe=locals.map(x=>'('+x+'===null||(typeof '+x+'!=="object"&&typeof '+
+        x+'!=="function"))').join('&&');
+      const equal=locals.map((x,i)=>'Object.is('+x+',_cacheSnap['+i+'])').join('&&');
+      const expression=t.original.slice('const key='.length,-1);
+      const counterFast=instrumented?
+        '_primitiveKeyCounters.'+t.counter+'.fast++;':'';
+      const counterFallback=instrumented?
+        '_primitiveKeyCounters.'+t.counter+'.fallback++;':'';
+      const replacement=declarations+
+        'const _cacheSnap='+t.cache+'._primitiveModifierSnapshot;'+
+        'const _keyFast=_cacheSnap!==undefined&&'+safe+'&&'+equal+';'+
+        'const key=_keyFast?'+t.cache+'.key:('+expression+');'+
+        'if(_keyFast){'+counterFast+'}else{'+counterFallback+
+        t.cache+'._primitiveModifierSnapshot=['+locals.join(',')+'];}';
+      if(count(out,t.original)!==1)throw Error('Missing original key '+t.name);
+      out=out.replace(t.original,replacement);
+      if(count(out,replacement)!==1)throw Error('Primitive transform postcondition '+t.name);
+    }
+    if(instrumented){
+      const idx=out.indexOf('function getCachedPrestigeDenominator(');
+      if(idx<0)throw Error('Missing primitive instrument insertion');
+      out=out.slice(0,idx)+
+        'var _primitiveKeyCounters={denominator:{fast:0,fallback:0},'+
+        'scale:{fast:0,fallback:0}};'+out.slice(idx);
+    }
+    return out;
+  }
+
   const fast=generate(false),profile=generate(true);
+  const primitive=generatePrimitive(false),primitiveProfile=generatePrimitive(true);
   const output=path.join(dir,'gniller-component-cache-keys.js');
   const diagnostic=path.join(dir,'gniller-component-cache-keys-profile.js');
+  const primitiveOutput=path.join(dir,'gniller-primitive-cache-keys.js');
+  const primitiveDiagnostic=path.join(dir,'gniller-primitive-cache-keys-profile.js');
   // Do not write partial output if a safety assertion failed.
   fs.writeFileSync(output,fast);
   fs.writeFileSync(diagnostic,profile);
+  fs.writeFileSync(primitiveOutput,primitive);
+  fs.writeFileSync(primitiveDiagnostic,primitiveProfile);
   console.log(JSON.stringify({input,output,diagnostic,
-    bytes:[Buffer.byteLength(fast),Buffer.byteLength(profile)],
+    bytes:[Buffer.byteLength(fast),Buffer.byteLength(profile),
+      Buffer.byteLength(primitive),Buffer.byteLength(primitiveProfile)],
+    primitiveOutput,primitiveDiagnostic,
     modified:targets.map(t=>t.name),
     safety:'fast path only for unchanged exact Decimal components or primitive values; otherwise original String key'}));
 }catch(e){
