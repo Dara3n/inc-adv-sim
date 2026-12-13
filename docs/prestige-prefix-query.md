@@ -69,10 +69,13 @@ existing final chain through `tools/hoist-reset-seeds.js`, then:
 The six-hour A/B checks SHA-256 at 0, 0.1, 0.5, 1, 3 and 6h,
 alternates execution order, and reports paired savings as well as
 medians and Prestige cache hits/misses. The separate 0.1h diagnostic
-reports how many reset queries request one layer and how many such calls
-miss the existing cache. Its `potentialUnusedHighRowsOnMiss` is only an
-upper-bound estimate, because the full getter may terminate early.
-Do not use the diagnostic's wall time for speed comparisons.
+reports how many reset queries request one layer, how many such calls
+miss the existing cache, and `exactPrestigeLoopIterations`: the **actual**
+number of forward-loop iterations executed by the getter. The latter
+counts all getter invocations, including unrelated calls, but directly
+measures total iteration savings. Its `potentialUnusedHighRowsOnMiss`
+is only an upper-bound estimate, because the full getter may terminate
+early. Do not use the diagnostic's wall time for speed comparisons.
 
 ## Decision criterion
 
