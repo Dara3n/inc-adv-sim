@@ -653,7 +653,8 @@ if(process.env.RESET_SLICE_PATH){
     let upperRecorded=0;
     context.__upperRewardStart=(mode,upper,reward,rows)=>{
       if(upperRecorded>=limit)return null;
-      if(mode!=='auto')throw Error('Unsupported upper reward mode');
+      if(mode!=='auto'&&mode!=='manualExisting')
+        throw Error('Unsupported upper reward mode');
       return {
         before:collect(rows),
         reward:{sign:reward.sign,layer:reward.layer,mag:reward.mag}
