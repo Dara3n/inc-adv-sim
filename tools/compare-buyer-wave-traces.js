@@ -14,10 +14,10 @@ const maxEvents = Number(process.env.TRACE_MAX || '10000');
 const mode = process.env.BUY_VARIANT || 'cost';
 const timeout = Number(process.env.TIMEOUT_MS || '180000');
 if (!(hours > 0) || !Number.isFinite(hours) || !Number.isInteger(maxEvents) ||
-    maxEvents < 1 || maxEvents > 1000000 || !['cost','full','reset'].includes(mode))
-  throw Error('Use HOURS > 0, TRACE_MAX between 1 and 1000000, BUY_VARIANT=cost|full|reset');
-const engineName = mode === 'reset' ? 'gniller-reset-seed-hoist.js' : mode === 'full' ? 'gniller-buyer-budget-keys.js' : 'gniller-buyer-cost-hoist.js';
-for(const file of ['gniller-buyer-memo.js', ...(mode==='reset'?['gniller-buyer-budget-keys.js']:[]), engineName]){
+    maxEvents < 1 || maxEvents > 1000000 || !['cost','full','reset','prefix'].includes(mode))
+  throw Error('Use HOURS > 0, TRACE_MAX between 1 and 1000000, BUY_VARIANT=cost|full|reset|prefix');
+const engineName = mode === 'prefix' ? 'gniller-prestige-prefix-query.js' : mode === 'reset' ? 'gniller-reset-seed-hoist.js' : mode === 'full' ? 'gniller-buyer-budget-keys.js' : 'gniller-buyer-cost-hoist.js';
+for(const file of ['gniller-buyer-memo.js', ...((mode==='reset'||mode==='prefix')?['gniller-buyer-budget-keys.js','gniller-reset-seed-hoist.js']:[]), engineName]){
   if(!fs.existsSync(path.join(gameDir,file)))
     throw Error('Missing generated source '+file+'. Run the complete transformation chain first.');
 }
@@ -30,9 +30,11 @@ function run(optimized, tracePath){
     CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',FAST_INVERSE:'0',
     FAST_COST_LAYER2:'0',NO_PANEL:'1',BUYER_MEMO:'1',
     BUY_COST_HOIST:optimized&&mode==='cost'?'1':'0',
-    BUY_BUDGET_HOIST:'0',TABLE_KEYS_ONCE:mode==='reset'||(optimized&&mode==='full')?'1':'0',
-    RESET_SEED_HOIST:optimized&&mode==='reset'?'1':'0',
+    BUY_BUDGET_HOIST:'0',TABLE_KEYS_ONCE:mode==='reset'||mode==='prefix'||(optimized&&mode==='full')?'1':'0',
+    RESET_SEED_HOIST:(optimized&&mode==='reset')||mode==='prefix'?'1':'0',
+    PRESTIGE_PREFIX_QUERY:optimized&&mode==='prefix'?'1':'0',
     BUY_PROFILE:'0',BUY_PROFILE_DISTRIBUTION:'0',BUY_WAVE_PROFILE:'0',
+    NO_STATS_PANEL:mode==='prefix'?'1':(process.env.NO_STATS_PANEL||'0'),
     BUY_TRACE_PATH:tracePath,BUY_TRACE_MAX:String(maxEvents),BUY_TRACE_FULL:'1',
     HASH:'1'};
   const r=spawnSync(process.execPath,[engine,gameDir,save,String(hours)],{
