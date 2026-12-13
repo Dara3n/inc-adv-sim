@@ -56,6 +56,9 @@ Supported modes:
 - `BUY_VARIANT=full`: reference `BUYER_MEMO=1` versus
   the combined buyer-cost, buyer-budget and prestige-version-key source
   selected by `TABLE_KEYS_ONCE=1`.
+- `BUY_VARIANT=reset`: reference `TABLE_KEYS_ONCE=1` versus
+  the same complete buyer chain with lower-layer reset seed reuse
+  selected by `RESET_SEED_HOIST=1`.
 
 The runner also checks the initial and final complete-save SHA-256.
 It uses `RENDER=0`, `STEP=1000`, all established exactness
@@ -76,6 +79,7 @@ Then run:
 ```bash
 HOURS=0.1 BUY_VARIANT=cost node tools/compare-buyer-wave-traces.js
 HOURS=0.1 BUY_VARIANT=full node tools/compare-buyer-wave-traces.js
+HOURS=0.5 BUY_VARIANT=reset node tools/compare-buyer-wave-traces.js
 
 # More transitions and a longer exactness window:
 HOURS=1 TRACE_MAX=10000 BUY_VARIANT=full \
