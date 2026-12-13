@@ -4,15 +4,15 @@
  * Headless, saved-state subset of the original split-auto Prestige reset.
  *
  * The original flow is:
- *   a0_0x2eac57(Decimal(1))    [respawn floor, log, blessed counter]
+ *   a0_0x2eac57(Decimal(1))    [respawn floor, log, turns, enemies]
  *   level/currentExperience/experience = Decimal(1)
  *   a0_0x245104()              [heroAmountMultiplier]
  *   each hero.currentHealth = Decimal(0)
  *
  * This module implements the persisted values written by those calls,
- * without calling the original game engine. Other callbacks after the
- * Prestige rows change (UI, cache invalidation, combat refresh) are not
- * yet included. A separate source-level differential checks this
+ * including deterministic first-floor enemies, without calling the
+ * original game engine. Other callbacks after the Prestige rows change
+ * (UI, cache invalidation, later combat refresh) are not included. A separate source-level differential checks this
  * precise saved-state subset against the unmodified game functions.
  */
 function applySplitAutoGlobalCore(state,columns) {
@@ -49,6 +49,42 @@ function applySplitAutoGlobalCore(state,columns) {
     if(state.combatLog.length>=15)state.combatLog.shift();
     state.combatLog.push(message);
   }
+
+  // a0_0x2eac57() continues AFTER the respawn-specific if/else.
+  // Because floor was just set to 1, the floorAmount condition
+  // short-circuits to one: no RNG and no Armory 16 lookup occurs.
+  state.teamTurn=0;
+  state.unitTurn=0;
+  const floorPower=one.pow(new Decimal(1.06).pow(one)).floor();
+  const floorAmount=one.round();
+  const unitPower=floorPower.dividedBy(floorAmount)
+    .times(one).floor();
+  const enemy={name:'Enemy',level:new Decimal(unitPower)};
+
+  // The actual a0_0x1fc040 constructor asks for trial 2 and can
+  // initialize trials[0..1] as an observable save side effect.
+  if(state.trials===undefined)
+    state.trials=[0,0];
+  const trial2=state.trials?.[2]==null?0:state.trials[2];
+  if(trial2>0){
+    let ascentBonus=0;
+    for(let i=2;i<(state.ascension?.length||0);i++){
+      if(state.ascension[i]?.[10]==1)
+        ascentBonus++;
+    }
+    const factor=new Decimal(0.88)
+      .pow(new Decimal(trial2).plus(0).times(
+        new Decimal(1.12).pow(ascentBonus)))
+      .times(3).plus(4).dividedBy(7);
+    enemy.damage=enemy.level.times(new Decimal(5)).pow(factor);
+    enemy.currentHealth=enemy.level.times(new Decimal(20)).pow(factor);
+    enemy.maxHealth=enemy.level.times(new Decimal(20)).pow(factor);
+  }else{
+    enemy.damage=enemy.level.times(new Decimal(5));
+    enemy.currentHealth=enemy.level.times(new Decimal(20));
+    enemy.maxHealth=enemy.level.times(new Decimal(20));
+  }
+  state.enemies=[enemy];
 
   state.level=one;
   state.currentExperience=one;
