@@ -66,4 +66,5 @@ jobs:
           node tools/verify-original-prestige-unlocks.js incremental-adventures
           node tools/verify-original-auto-global-reset.js incremental-adventures
           node tools/verify-original-full-auto-prestige.js incremental-adventures
+          node tools/verify-original-manual-unlock-clock.js incremental-adventures
           echo "PUBLIC_SOURCE_TRANSFORM_PASS"
