@@ -498,3 +498,33 @@ node simulator/ia-native-active.js incremental-adventures save.txt 0.1 \
 ```
 
 El ensayo de 2 horas con el original predecodificado encontró hashes idénticos y tiempos de aproximadamente 13,91 s (referencia) y 12,75 s (inversa directa) en un par local; hay ruido y el resultado **no se extrapola** al motor completo sin un A/B independiente.
+
+
+## Comprador automático: nuevos experimentos ×10.000
+
+Los resultados y cautelas de las últimas investigaciones están en [docs/buyer-hotspots.md](docs/buyer-hotspots.md).
+
+- `NO_PANEL=1` (requiere `UI=0`): omite construir el panel visual de multiplicadores y el HTML del registro. **No** omite ni altera el `combatLog` persistido, a diferencia de `RENDER=0`.
+- `BUYER_MEMO=1` (requiere `SKIP_PRESTIGE_UI=1` y `UI=0`): evalúa de forma diferida, una vez por llamada al comprador, la configuración de modo de compra y el desbloqueo del reto 17; genera `gniller-buyer-memo.js` usando `tools/memoize-buyer-config.js`.
+- `FAST_COST_LAYER2=1`: aplica una fórmula directa para el coste `floor(x^2.5)` de mejoras cuando `x` es un `Decimal` de capa 2 positiva con magnitud ≥16. Mantiene el código original para el resto. Está disponible con cualquier variante del motor y se valida con `tools/check-cost-layer2.js`.
+
+Las tres opciones están **desactivadas por defecto**. En pruebas locales con la fuente decodificada, las variantes conservaron el SHA-256 completo durante intervalos de hasta 30 minutos; las ganancias de rendimiento aún no están confirmadas en el motor combinado de seis horas del usuario. Hay herramientas A/B que exigen coincidencia del hash completo y alternan el orden de las pruebas.
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node tools/memoize-buyer-config.js incremental-adventures
+node tools/check-cost-layer2.js incremental-adventures
+node --test tests/smoke.test.js
+
+HOURS=6 REPEATS=2 node tools/compare-no-panel.js | tee benchmark-no-panel.log
+HOURS=6 REPEATS=2 node tools/compare-buyer-memo.js | tee benchmark-buyer-memo.log
+HOURS=6 REPEATS=2 node tools/compare-cost-layer2.js | tee benchmark-cost-layer2.log
+```
+
+**Hallazgo negativo:** una caché por valor para `getPrestigePointsFromStatUpgrades` reutilizó 141.990 resultados positivos y solo necesitó calcular 1.366 valores nuevos en seis minutos, pero no redujo consistentemente el tiempo total de simulación. No se incorpora al motor por defecto.
