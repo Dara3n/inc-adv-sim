@@ -16,7 +16,12 @@ const startToken="if(typeof a0_0x4acd01['prestige'][_0x387fe8]==='undefined'){";
 const start=fn.indexOf(startToken),end=fn.indexOf('a0_0x42cec0(0x0);',start);
 if(start<0||end<=start||fn.split(startToken).length!==2)
   throw Error('Unsupported manual new-layer initialization layout');
-const originalBranch=fn.slice(start,end);
+// Cut before the unrelated time/bonus refresh calls, which remain
+// inside the original new-layer IF. Close exactly that outer IF in the
+// isolated reference snippet, without adding any candidate logic.
+if(!fn.slice(end,end+110).includes('a0_0x42cec0(0x2);'))
+  throw Error('Unsupported manual post-initialization source');
+const originalBranch=fn.slice(start,end)+'}';
 const executeOriginal=new Function('a0_0x4acd01','_0x387fe8',
   '_0x15e216','a0_0x4dab4d','a0_0x340403',originalBranch);
 const values=[0,1,2,7,23.125,100,10000,'1e40','1e1000',
