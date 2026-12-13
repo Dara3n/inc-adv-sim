@@ -5,6 +5,23 @@ const vm = require('node:vm');
 const {performance} = require('node:perf_hooks');
 const {createHash} = require('node:crypto');
 
+// DIRECT_CONTEXT=1 executes the downloaded game source in Node's own V8
+// global context, avoiding cross-context object access and JIT barriers.
+// SECURITY: unlike vm.createContext, this gives the game source access to
+// Node globals (process, require through other exposed surfaces, etc.).
+// Enable ONLY for sources whose content you trust and have inspected.
+// Each benchmark is a standalone Node process, so no in-process isolation
+// from other game runs is needed.
+const directContext = process.env.DIRECT_CONTEXT === '1';
+// Preserve the process's original logging even if the loaded browser game
+// overwrites globalThis.console in direct mode.
+const stableLog = console.log.bind(console);
+const stableError = console.error.bind(console);
+const runGame = (code, context, options) => directContext
+  ? vm.runInThisContext(code, options)
+  : vm['runInContext'](code, context, options);
+
+
 const sourceDir = path.resolve(process.argv[2] || 'incremental-adventures');
 const savePath = path.resolve(process.argv[3] || 'save.txt');
 const hoursList = process.argv.slice(4).map(Number);
@@ -26,8 +43,8 @@ const element = new Proxy(function() {}, {
 });
 const battlefield = {style: {display: ''}};
 const timers = [];
-const context = vm.createContext(vm.constants.DONT_CONTEXTIFY);
-Object.assign(context, {
+const context = directContext ? globalThis : vm.createContext(vm.constants.DONT_CONTEXTIFY);
+const browserStubs = {
   console: { ...console, log: console.log.bind(console) },
   atob, btoa, TextEncoder, TextDecoder,
   document: {
@@ -47,7 +64,16 @@ Object.assign(context, {
   setTimeout: (f, t) => { timers.push([f, t]); return timers.length; },
   clearInterval: noop, clearTimeout: noop, addEventListener: noop,
   performance, Date, Math
-});
+};
+if (directContext) {
+  // Node's navigator accessor is readonly under Node.js 22.
+  for (const [key, value] of Object.entries(browserStubs))
+    Object.defineProperty(context, key, {
+      value, writable: true, configurable: true, enumerable: true
+    });
+} else {
+  Object.assign(context, browserStubs);
+}
 context.window = context;
 context.self = context;
 
@@ -108,24 +134,24 @@ for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename
     code = code.replace(originalCost, optimizedCost);
   }
   try {
-    vm.runInContext(code, context, {filename: 'game-module.js', timeout: 5000});
+    runGame(code, context, {filename: 'game-module.js', timeout: 5000});
   } catch (error) {
     // A minified source is a single enormous line: printing its stack floods the terminal.
-    console.error('ENGINE LOAD ERROR (' + filename + '): ' + error.message);
+    stableError('ENGINE LOAD ERROR (' + filename + '): ' + error.message);
     process.exit(1);
   }
 }
 
 let raw = fs.readFileSync(savePath, 'utf8');
 raw = raw.replace(/([^,\s\[{])\n(\s*)(?=[\["\d-])/g, '$1,\n$2');
-context.input = vm.runInContext('(' + raw + ')', context, {timeout: 5000});
+context.input = runGame('(' + raw + ')', context, {timeout: 5000});
 context.localStorage.getItem = key => key === 'game' ? JSON.stringify(context.input) : null;
 context.Date = class extends Date {
   constructor(...args) { super(...(args.length ? args : [context.input.lastTimeStamp])); }
   static now() { return context.input.lastTimeStamp; }
 };
-vm.runInContext('a0_0x590426()', context, {timeout: 10000});
-vm.runInContext(
+runGame('a0_0x590426()', context, {timeout: 10000});
+runGame(
   'var kongregate={stats:{submit:()=>{}},services:{isGuest:()=>true}};' +
   'var virtualNow=a0_0x4acd01.lastTimeStamp;a0_0x3ae7dd=()=>virtualNow;',
   context
@@ -135,7 +161,7 @@ vm.runInContext(
 // This is not a general memoization: it assumes repeated calls during a tick
 // have identical prestige inputs. The cache holds only the latest result.
 if (process.env.CACHE_PRESTIGE === '1') {
-  vm.runInContext(`var _originalPrestige=getAvailablePrestigePoints;
+  runGame(`var _originalPrestige=getAvailablePrestigePoints;
     var _prestigeCache={key:null,value:null,hits:0,misses:0};
     getAvailablePrestigePoints=function(arg=false){
       const p=a0_0x4acd01.prestige;
@@ -153,7 +179,7 @@ if (process.env.CACHE_PRESTIGE === '1') {
 // The original query has observable side effects: a0_0xe80cf6 updates statistics,
 // and indirectly resets other stats. Capture and replay those effects on cache hits.
 if (process.env.CACHE_ASCENSION === '1') {
-  vm.runInContext(String.raw`
+  runGame(String.raw`
     var _originalAscensionPoints = getAvailableAscensionPoints;
     var _ascensionCache = {key: null, value: null, effects: [], hits: 0, misses: 0};
     getAvailableAscensionPoints = function() {
@@ -192,7 +218,7 @@ if (process.env.CACHE_ASCENSION === '1') {
 if (process.env.CACHE_ASCENSION_FAST === '1') {
   if (process.env.CACHE_ASCENSION !== '1')
     throw new Error('CACHE_ASCENSION_FAST=1 requires CACHE_ASCENSION=1');
-  vm.runInContext(String.raw`
+  runGame(String.raw`
     _ascensionCache = {snapshot: null, value: null, effects: [], hits: 0, misses: 0};
     const _ascPart = d => d ? [d.sign, d.layer, d.mag] : null;
     const _ascPartEqual = (d, part) => part === null ? d == null :
@@ -250,7 +276,7 @@ if (process.env.CACHE_ASCENSION_FAST === '1') {
 // Optional representation histogram for expensive Prestige stat formulas.
 // Diagnostic only: wrappers add overhead and must not be used for speed tests.
 if (process.env.MATH_PROFILE === '1') {
-  vm.runInContext(String.raw`
+  runGame(String.raw`
     var _mathProbe = {
       upgradeInverse:{calls:0,layers:{},bins:{}},
       upgradeCost:{calls:0,layers:{},bins:{}}
@@ -286,7 +312,7 @@ if (process.env.MATH_PROFILE === '1') {
 if (process.env.BUY_PROFILE_DISTRIBUTION === '1') {
   if (process.env.BUY_PROFILE !== '1')
     throw new Error('BUY_PROFILE_DISTRIBUTION=1 requires BUY_PROFILE=1');
-  vm.runInContext(String.raw`
+  runGame(String.raw`
     var _originalBuyerForDistribution=a0_0x1ee8cf;
     var _buyerDistribution={
       depth:0,roots:0,rootsWithBuys:0,rootsWithoutBuys:0,
@@ -329,7 +355,7 @@ if (process.env.BUY_WAVE_PROFILE === '1') {
     throw new Error('BUY_WAVE_PROFILE=1 requires UI=0');
   if (process.env.BUY_PROFILE_DISTRIBUTION === '1')
     throw new Error('BUY_WAVE_PROFILE conflicts with BUY_PROFILE_DISTRIBUTION');
-  vm.runInContext(String.raw`
+  runGame(String.raw`
     var _wave={depth:0,roots:0,changedRoots:0,layerCountChanged:0,floorChanged:0,
       resetCalls:0,prestigeCalls:0,totalTouchedLayers:0,
       totalTouchedBalances:0,totalTouchedStats:0,maxTouchedLayers:0,
@@ -397,7 +423,7 @@ if (process.env.BUY_WAVE_PROFILE === '1') {
   `,context);
 }
 
-const snapshot = () => vm.runInContext(
+const snapshot = () => runGame(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
   'PL:a0_0x4acd01.prestige.length,' +
@@ -405,21 +431,21 @@ const snapshot = () => vm.runInContext(
   'ascension:a0_0x4acd01.ascension.map(a=>[String(a[0]),String(a[1]),a[9]])})',
   context
 );
-if (process.env.UI === '0') vm.runInContext('a0_0x4b9c79=()=>{};', context);
-if (process.env.SAVE === '0') vm.runInContext('a0_0x576579=()=>{a0_0x48cd60=virtualNow;}', context);
-if (process.env.RENDER === '0') vm.runInContext('renderNumber=()=>"";', context);
+if (process.env.UI === '0') runGame('a0_0x4b9c79=()=>{};', context);
+if (process.env.SAVE === '0') runGame('a0_0x576579=()=>{a0_0x48cd60=virtualNow;}', context);
+if (process.env.RENDER === '0') runGame('renderNumber=()=>"";', context);
 if (process.env.NO_PANEL === '1') {
   if (process.env.UI !== '0')
     throw new Error('NO_PANEL=1 requires UI=0 because the combat-log and multiplier panel will not update');
   // This method builds DOM strings for a multiplier/combat-log panel and
   // updates an unpersisted UI-throttling timestamp; game state is unaffected.
-  vm.runInContext('a0_0x5e5080=()=>{};',context);
+  runGame('a0_0x5e5080=()=>{};',context);
 }
-battlefield.style.display = vm.runInContext("a0_0x50e7('0x149')", context);
+battlefield.style.display = runGame("a0_0x50e7('0x149')", context);
 
 // Optional SHA-256 of the entire serialized save state (not only the displayed KPIs).
 // HASH=1 is intended for regression checking, not timed performance runs.
-const serializedState = () => vm.runInContext('JSON.stringify(a0_0x4acd01)', context);
+const serializedState = () => runGame('JSON.stringify(a0_0x4acd01)', context);
 const hashText = text => createHash('sha256').update(text).digest('hex');
 const stateHash = () => hashText(serializedState());
 // A semantic comparison that excludes only formatted combat-log messages.
@@ -429,7 +455,7 @@ const coreStateHash = () => {
   delete state.combatLog;
   return hashText(JSON.stringify(state));
 };
-const eventProfile = () => vm.runInContext(`
+const eventProfile = () => runGame(`
   (() => {
     const p = _passiveProbe;
     return {
@@ -445,7 +471,7 @@ const eventProfile = () => vm.runInContext(`
     };
   })()
 `, context);
-const buyProfile = () => vm.runInContext(`
+const buyProfile = () => runGame(`
   (() => {
     const p = _buyProbe, entries = [];
     for (let i=0;i<p.byLayer.length;i++) if (p.byLayer[i])
@@ -468,9 +494,9 @@ const benchRecord = record => ({
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
   ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {}),
   ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {}),
-  ...(process.env.MATH_PROFILE === '1' ? {mathProfile: vm.runInContext('JSON.parse(JSON.stringify(_mathProbe))',context)} : {}),
-  ...(process.env.BUY_PROFILE_DISTRIBUTION === '1' ? {buyerDistribution: vm.runInContext('JSON.parse(JSON.stringify(_buyerDistribution))',context)} : {}),
-  ...(process.env.BUY_WAVE_PROFILE === '1' ? {buyerWaveProfile: vm.runInContext('JSON.parse(JSON.stringify(_wave))',context)} : {})
+  ...(process.env.MATH_PROFILE === '1' ? {mathProfile: runGame('JSON.parse(JSON.stringify(_mathProbe))',context)} : {}),
+  ...(process.env.BUY_PROFILE_DISTRIBUTION === '1' ? {buyerDistribution: runGame('JSON.parse(JSON.stringify(_buyerDistribution))',context)} : {}),
+  ...(process.env.BUY_WAVE_PROFILE === '1' ? {buyerWaveProfile: runGame('JSON.parse(JSON.stringify(_wave))',context)} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
@@ -481,7 +507,7 @@ const dumpState = hours => {
   const destination = path.resolve(process.env.DUMP_STATE);
   const suffix = hoursList.length > 1 ? '.' + hours + '.json' : '';
   const filename = suffix ? destination.replace(/\.json$/i, '') + suffix : destination;
-  const data = vm.runInContext('JSON.stringify(a0_0x4acd01)', context);
+  const data = runGame('JSON.stringify(a0_0x4acd01)', context);
   fs.writeFileSync(filename, data + '\n');
 };
 
@@ -524,19 +550,19 @@ if (process.env.BUY_TRACE_PATH) {
       }
     };
   `.replace('__TRACE_LIMIT__', String(limit));
-  vm.runInContext(script, context);
+  runGame(script, context);
   buyerTrace = {close() { fs.closeSync(fd); }, get written() { return written; }};
 }
 
 const start = performance.now();
 dumpState(0);
-console.log('BENCH', JSON.stringify(benchRecord({hours: 0, state: snapshot()})));
+stableLog('BENCH', JSON.stringify(benchRecord({hours: 0, state: snapshot()})));
 let elapsed = 0;
 for (const hours of hoursList) {
   const target = Math.round(hours * 3600000 / step);
   while (elapsed < target) {
     const n = Math.min(1000, target - elapsed);
-    vm.runInContext(
+    runGame(
       'for(let j=0;j<' + n + ';j++){virtualNow+=' + step + ';a0_0x386f93()}',
       context,
       {timeout: 60000}
@@ -544,7 +570,7 @@ for (const hours of hoursList) {
     elapsed += n;
   }
   dumpState(hours);
-  console.log('BENCH', JSON.stringify(benchRecord({
+  stableLog('BENCH', JSON.stringify(benchRecord({
     hours, step, wallSeconds: (performance.now() - start) / 1000, state: snapshot()
   })));
 }
