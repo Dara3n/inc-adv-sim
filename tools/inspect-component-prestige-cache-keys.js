@@ -9,7 +9,7 @@ const hours=Number(process.env.HOURS||'0.1');
 if(!Number.isFinite(hours)||hours<=0||hours>6)
   throw Error('Use HOURS > 0 and <= 6');
 for(const filename of ['gniller-reset-seed-hoist.js',
-  'gniller-component-cache-keys-profile.js'])
+  'gniller-component-cache-keys-profile.js','gniller-primitive-cache-keys-profile.js'])
   if(!fs.existsSync(path.join(gameDir,filename)))
     throw Error('Missing '+filename+'; regenerate the transformed source chain');
 const flags={...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
@@ -21,14 +21,16 @@ const flags={...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
   MULTIBUY_OLD_COST:'0',BUY_PROFILE:'0',EVENT_PROFILE:'0',
   PRESTIGE_INPUT_PROFILE:'0',DIRECT_CONTEXT:'1',HASH:'1'};
 let expected;
-for(const name of ['reference','component-keys-profile']){
+for(const name of ['reference','component-keys-profile','primitive-keys-profile']){
   const enabled=name!=='reference';
+  const primitive=name==='primitive-keys-profile';
   const r=spawnSync(process.execPath,[
     path.join(root,'simulator','ia-native-active.js'),
     gameDir,save,String(hours)
   ],{
     cwd:root,env:{...flags,COMPONENT_CACHE_KEYS:enabled?'1':'0',
-      COMPONENT_CACHE_KEYS_PROFILE:enabled?'1':'0'},
+      COMPONENT_CACHE_KEYS_PROFILE:enabled?'1':'0',
+      COMPONENT_CACHE_KEYS_PRIMITIVE:primitive?'1':'0'},
     encoding:'utf8',timeout:180000,maxBuffer:40*1024*1024
   });
   if(r.error||r.status!==0)throw Error(name+': '+
