@@ -12,7 +12,7 @@ const timeout=Number(process.env.TIMEOUT_MS||180000);
 if(!Number.isFinite(hours)||hours<=0||!Number.isInteger(repeats)||repeats<1||repeats>15)
   throw new Error('Use HOURS > 0, REPEATS 1..15');
 if(!fs.existsSync(path.join(dir,'gniller-buyer-cost-hoist.js')))
-  throw new Error('Generate source with node tools/memoize-buyer-config.js first');
+  throw new Error('Generate source with node tools/hoist-buyer-costs.js first');
 const cases=[{name:'reference',enabled:'0'},{name:'buyer-cost-hoist',enabled:'1'}];
 const measurements=Object.fromEntries(cases.map(item=>[item.name,[]]));
 let stateHash;
