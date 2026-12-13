@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'analyze-buyer-corpus.js', 'inspect-buyer-corpus.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'analyze-buyer-corpus.js', 'inspect-buyer-corpus.js', 'prefix-reset-prototype.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -784,4 +784,18 @@ test('buyer corpus analyzer validates pre/post SHA256 and counts layer waves', (
     assert.equal(metrics.beforeHashVerified,1);
     assert.equal(metrics.afterHashVerified,1);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('prefix range-reset microkernel matches eager numeric state', () => {
+  const script=path.join(base,'tools','prefix-reset-prototype.js');
+  const result=spawnSync(process.execPath,[script],{
+    cwd:base,encoding:'utf8',timeout:30000,
+    env:{...process.env,LAYERS:'64',WAVES:'300',TOUCHES:'1,8,32'}
+  });
+  assert.equal(result.status,0,result.stderr||result.stdout);
+  const lines=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('PASS '))
+    .map(s=>JSON.parse(s.slice(5)));
+  assert.equal(lines.length,3);
+  assert.ok(lines.every(item=>item.componentsExact===true&&item.layers===64));
 });
