@@ -121,6 +121,9 @@ function computeAvailablePrestigePoints(columns, context) {
   // Important: "owned" means a row is present, not that its balance
   // is nonzero. Owned layers remain in the returned array.
   for(let i=1;i<Number.MAX_SAFE_INTEGER;i++){
+    if(context.maxLayerScansForTests!==undefined &&
+       i>context.maxLayerScansForTests)
+      throw Error('PRESTIGE_TEST_LAYER_SCAN_LIMIT');
     let previous=available[i-1];
     if(previous.cmp(50)<0 && i-1>=columns.length)break;
 
