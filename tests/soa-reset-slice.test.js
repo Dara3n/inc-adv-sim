@@ -73,7 +73,8 @@ test('independent typed columns reproduce both reset modes and all transfer flag
       assert.deepEqual(columns.row(11),rows[11],'unaffected top rows stay intact');
       assert.equal(columns.tail[0][18-6],rows[9][18]);
       assert.deepEqual(checkResetSlice({
-        upper:9,mode,before:{rows,components:components(rows)},
+        upper:9,mode,before:{rows,components:components(rows),
+          upperFlagDefined:typeof rows[9][16]!=='undefined'},
         after:{rows:expected,components:components(expected)}
       },MockDecimal).ok,true);
     }
@@ -89,6 +90,20 @@ test('a tampered lower-row outcome is detected with row and slot diagnostics',()
   },MockDecimal);
   assert.equal(result.ok,false);
   assert.equal(result.row,2);
+});
+test('JSON null does not masquerade as an originally undefined transfer flag',()=>{
+  const rows=fixture(8,undefined);
+  const onWire=JSON.parse(JSON.stringify(rows));
+  const resultRows=JSON.parse(JSON.stringify(originalLowerReset(rows,5,'auto')));
+  const record={
+    upper:5,mode:'auto',
+    before:{rows:onWire,components:components(rows),upperFlagDefined:false},
+    after:{rows:resultRows,components:components(resultRows)}
+  };
+  assert.equal(checkResetSlice(record,MockDecimal).ok,true);
+  const missing=structuredClone(record);
+  delete missing.before.upperFlagDefined;
+  assert.throws(()=>checkResetSlice(missing,MockDecimal),/upperFlagDefined/);
 });
 test('input and mode validation fails closed',()=>{
   const rows=fixture(8,1),columns=new PrestigeColumns(rows,MockDecimal);
