@@ -111,7 +111,8 @@ for(let seed=0;seed<420;seed++){
 // Independent reward -> manual new-layer initialization integration,
 // using the new numeric recurrence (whose outputs are tested separately
 // against the original actual game getter).
-let composedChecks=0,unlocked=0;
+let composedChecks=0,unlocked=0,manualGameStateChecks=0,
+  manualGameStateUnlocks=0;
 for(let i=0;i<90;i++){
   const n=i%13;
   const rows=Array.from({length:n},(_,j)=>{
@@ -122,11 +123,22 @@ for(let i=0;i<90;i++){
   });
   const columns=new PrestigeColumns(rows,Decimal,
     rows.map(row=>Array.from({length:6},(_,j)=>numeric(row[j]))));
+  const flags=[true,i%3===0,i%5===0,i%7===0];
+  const withGameState=i%2===0;
+  const gameState=withGameState?{
+    tickClock:100000+i*31,tickCounter:50000,
+    perks:Array.from({length:15},(_,j)=>j<4?
+      (flags[j]?1:0):j===11?(i%4===0?1:0):0),
+    perkPoints:new Decimal(50+i*10000),options:undefined,
+    stats:undefined,lastAutoUnlockTime:0
+  }:undefined;
   const context={
     level:new Decimal(i%3===0?300:150+i*17),
     now:100000+i*31,
     ascension:undefined,trials:undefined,
-    armory17:i%2===0,perks:[true,i%3===0,i%5===0,i%7===0],
+    armory17:i%2===0,
+    ...(withGameState?{gameState,runtime:{globalI:i%23===0?23:0}}:
+      {perks:flags}),
     options:undefined,maxLayerScansForTests:500
   };
   const previousLength=columns.length;
@@ -134,19 +146,38 @@ for(let i=0;i<90;i++){
   if(result.created){
     unlocked++;
     if(columns.length!==previousLength+1||
-       columns.rows()[previousLength][18]!==context.now)
+       columns.rows()[previousLength][18]!==
+         (withGameState?gameState.tickClock:context.now))
       throw Error('UNLOCK_COMPOSE_MISMATCH '+JSON.stringify({i,result}));
+    if(withGameState){
+      manualGameStateUnlocks++;
+      if(!result.bookkeeping||
+         gameState.stats[0]!==context.now||
+         gameState.lastAutoUnlockTime!==gameState.tickClock||
+         gameState.tickClock<=context.now||
+         gameState.tickCounter>=50000)
+        throw Error('UNLOCK_COMPOSE_CLOCK_MISMATCH '+JSON.stringify({i,result}));
+      if(context.options!==gameState.options)
+        throw Error('UNLOCK_COMPOSE_OPTIONS_POINTER_MISMATCH '+JSON.stringify({i}));
+      const newRow=columns.rows()[previousLength];
+      if(newRow[14] !== (flags[1]?1:0)||
+         newRow[16] !== (flags[2]?1:undefined)||
+         newRow[17] !== (flags[2]&&flags[3]?1:undefined))
+        throw Error('UNLOCK_COMPOSE_DERIVED_PERKS_MISMATCH '+JSON.stringify({i}));
+    }
     if(previousLength>0 &&
        !Array.isArray(context.options?.[21]?.[previousLength]))
       throw Error('UNLOCK_COMPOSE_OPTIONS_MISSING '+JSON.stringify({i}));
   }else if(columns.length!==previousLength)
     throw Error('UNLOCK_COMPOSE_UNEXPECTED_MUTATION '+JSON.stringify({i}));
+  if(withGameState)manualGameStateChecks++;
   composedChecks++;
 }
 console.log('ORIGINAL_PRESTIGE_UNLOCK_PASS',JSON.stringify({
   cases,sourceComponentsCompared,initializedLayer0,
   existingOptionRows,newOptionRows,transferPerkPresent,
   transferPerkAbsent,composedChecks,unlocked,
+  manualGameStateChecks,manualGameStateUnlocks,
   source:'actual gniller-literals.js manual new-layer initialization branch',
   scope:'Prestige row initialization and options[21]; excludes combat/clock refresh and recursive buyer'
 }));
