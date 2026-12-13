@@ -1,6 +1,6 @@
 # New simulation engine — stage 1: independent lower-reset transition
 
-**Status: compact Prestige-point recurrence, stateful Prestige transitions, new-layer initialization, and split-auto persisted combat/hero/experience resets source-verified on Node 22/24. Full buyer/tick equivalence and performance optimization remain pending.**
+**Status: source-verified compact Prestige recurrence, existing-layer split-auto saved-state resets, new-layer initialization, and manual unlock clock/stat bookkeeping on Node 22/24. Full game/buyer/tick equivalence and speed gains remain pending.**
 
 ## Why this architecture exists
 
@@ -306,6 +306,53 @@ and execute whole buyer/event transitions from the compact state.
 
 ---
 
+## Stage 6: manual new-layer tick, stats and shared globals
+
+The independent \`kernel/manual-unlock-clock.js\` ports the entire
+directly persisted portion of the **new manual Prestige layer**
+bookkeeping sequence:
+
+- The five original \`a0_0x42cec0(0,2,4,9,26)\` stat resets;
+  slot zero receives the tick clock **before** its advancement.
+- The timer returned by \`a0_0xb6dc4d()\`: normal 2,000 ticks,
+  or, with perk 11, the exact \`perkPoints ^ -0.1\` formula
+  with a minimum 500 ticks / high-perkPoints clamp.
+- \`tickClock += delta\`, \`tickCounter -= delta\`, and
+  \`lastAutoUnlockTime = tickClock\`, preserving JS number arithmetic.
+- The original game shared-global \`i==23\` special case:
+  one stat-reset call resets \`i\` instead of its stat.
+  The independent engine models this in \`runtime.globalI\`,
+  distinct from serialized state.
+
+If \`attemptManualNewLayer\` is given a full \`gameState\` and
+\`runtime.globalI\`, it appends the compact new row and option data,
+executes the new bookkeeping kernel, and sets row[18] to the
+**advanced** tick clock (not the clock at which the reward was
+calculated). When neither is supplied, the previous numeric-only
+new-layer path remains available.
+
+The source-level integration test
+\`tools/verify-original-manual-unlock-clock.js\` executes the exact
+manual Prestige bookkeeping statements and the actual
+\`a0_0x42cec0\`, \`a0_0xb6dc4d\` and \`a0_0x340403\` functions
+against the standalone implementation.
+
+**850 source-level cases** passed on Node 22 and 24, including
+**365 perk-11**, **75 clamp-to-500**, **106 global-i special**,
+**170 absent-stats** and **680 existing-stats** cases.
+The serialized saved-state fields and Decimal stat components match
+exactly. A generic independent test in
+\`tests/soa-manual-unlock-clock.test.js\` also covers fail-closed paths.
+
+This verifies the **clock/stats subcomponent** independently.
+The complete manual Prestige function, including confirmation,
+non-Prestige field resets, time-offset interactions and auto-buy,
+is still not ported. An integrated manual-unlock differential
+that compares all saved game state after the full action is the
+next correctness milestone.
+
+---
+
 ## Test against REAL game transitions
 
 `tools/build-reset-slice-probe.js` instruments the exact `for` loop
@@ -368,8 +415,9 @@ Never commit generated game sources, save.txt, or trace files.
 3. Saved-state split-auto Prestige core (respawn, experience,
    hero multiplier, first-floor enemies, logs) is now source-tested.
    Extend the candidate with the remaining post-grant helper side
-   effects, manual new-layer time/score bookkeeping and tick runtime,
-   then require full-save equality after complete event steps.
+   effects, manual-new-layer non-Prestige effects and remaining tick
+   runtime, then require full-save equality after complete event steps.
+   Manual clock/stat bookkeeping is already source-verified in isolation.
 4. Port the complete auto-buyer purchase loop (including trial 17),
    recursive resets and automatic new-layer unlocks. Compare full
    save SHA-256 after every root buyer wave.
