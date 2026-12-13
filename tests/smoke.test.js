@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -435,6 +435,28 @@ test('direct normalized layer2 prestige inverse preserves full save state', {
         SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',
         CACHE_ASCENSION:'1',CACHE_ASCENSION_FAST:'1',
         FAST_MUL:'0',FAST_INVERSE:fast?'1':'0',RENDER:'0',HASH:'1'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1).stateSHA256;
+  };
+  assert.equal(run(false),run(true));
+});
+
+
+test('headless multiplier/combat log panel skip preserves complete save state', {
+  skip: !fixturesAvailable && 'requires local save.txt and game source files'
+}, () => {
+  const run = skip => {
+    const result=spawnSync(process.execPath,[engine,gameDir,save,'0.5'],{
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',STEP:'1000',LITERALS:'1',
+        HOIST:'1',DENOM:'1',SCALE:'1',BONUS_REUSE:'1',
+        SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',
+        CACHE_ASCENSION:'1',CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',
+        FAST_INVERSE:'0',RENDER:'0',NO_PANEL:skip?'1':'0',HASH:'1'}
     });
     assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
     const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
