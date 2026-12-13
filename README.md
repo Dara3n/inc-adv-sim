@@ -819,3 +819,61 @@ HOURS=6 REPEATS=2 node tools/compare-context.js
 For realistic throughput, use the normal six-hour benchmark without
 diagnostic tracing or CPU profiling. There is no need to run twelve-hour
 tests unless an intermediate or six-hour equivalence check fails.
+
+
+## Auto-buyer multibuy old-cost reuse (MULTIBUY_OLD_COST=1)
+
+The current exact buyer-cost optimization still recomputes
+`getPrestigePointsFromStatUpgrades(oldStat)` inside
+`getMultiBuyTarget`. The new guarded source transform
+`tools/reuse-multibuy-old-cost.js` passes the **already computed**
+`_hoistOldCost` to that helper as an optional third parameter,
+while preserving the original logic for other callers.
+
+The option `MULTIBUY_OLD_COST=1` selects
+`gniller-multibuy-cost-reuse.js` generated from
+`gniller-reset-seed-hoist.js`. It remains **off by default**.
+
+In a local read-only 6-minute trace, `getMultiBuyTarget` was called
+20,375 times: **20,371 with mode 0**, and four with mode 15.
+A specialized mode-0 branch was also tested, but did not consistently
+improve speed and was not published. The narrower old-cost reuse
+preserved the complete-save hash for up to two hours on the local
+decoded-source fixture; **its additional benefit on the full
+optimized engine is not yet demonstrated**.
+
+For the comparison, from the project root (with your trusted local
+game source and private save):
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node tools/memoize-buyer-config.js incremental-adventures
+node tools/hoist-buyer-costs.js incremental-adventures
+node tools/hoist-buyer-budget.js incremental-adventures
+node tools/hoist-prestige-table-keys.js incremental-adventures
+node tools/hoist-reset-seeds.js incremental-adventures
+node tools/reuse-multibuy-old-cost.js incremental-adventures
+
+node --test tests/smoke.test.js
+
+# Full save-state hashes at 0, 0.5, 1, 3 and 6 simulated hours.
+HOURS=6 REPEATS=2 node tools/compare-multibuy-old-cost.js \
+  | tee benchmark-multibuy-cost.log
+
+# Read-only histogram, NOT a speed benchmark.
+UI=0 SAVE=0 RENDER=0 STEP=1000 \
+LITERALS=1 HOIST=1 DENOM=1 SCALE=1 BONUS_REUSE=1 \
+SKIP_PRESTIGE_UI=1 CACHE_PRESTIGE=1 CACHE_ASCENSION=1 \
+CACHE_ASCENSION_FAST=1 BUYER_MEMO=1 RESET_SEED_HOIST=1 \
+NO_PANEL=1 MULTIBUY_PROFILE=1 HASH=1 \
+node simulator/ia-native-active.js \
+  incremental-adventures save.txt 0.1
+```
+
+[Research details and exactness limitations](docs/multibuy-cost-reuse.md).
