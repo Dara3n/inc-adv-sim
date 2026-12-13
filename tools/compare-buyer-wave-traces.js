@@ -26,7 +26,7 @@ const traceFiles=['reference.jsonl','candidate.jsonl'].map(file=>path.join(dir,f
 function run(optimized, tracePath){
   const flags={...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
     LITERALS:'1',HOIST:'1',DENOM:'1',SCALE:'1',BONUS_REUSE:'1',
-    SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',CACHE_ASCENSION:'1',
+    SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:(mode==='prefix'&&process.env.TEST_PRESTIGE_CACHE==='0')?'0':'1',CACHE_ASCENSION:'1',
     CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',FAST_INVERSE:'0',
     FAST_COST_LAYER2:'0',NO_PANEL:'1',BUYER_MEMO:'1',
     BUY_COST_HOIST:optimized&&mode==='cost'?'1':'0',
