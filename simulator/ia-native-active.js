@@ -86,6 +86,16 @@ for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename
     if (!code.includes(before)) throw new Error('Unsupported Decimal library version');
     code = code.replace(before, after);
   }
+  // Experimental exact-component shortcut for large positive layer-2
+  // Decimal values in the stat-cost x^2.5 formula. Keep all other cases
+  // (including small/negative/NaN) on the original code path.
+  if (filename === gameFilename && process.env.FAST_COST_LAYER2 === '1') {
+    const originalCost = 'function getPrestigePointsFromStatUpgrades(_0x11d179){if(_0x11d179["cmp"](a0_0x4dab4d)<=0x0)return a0_0x4dab4d;return _0x11d179["pow"](prestigePointsToStatsExponent)["floor"]();}';
+    const optimizedCost = 'function getPrestigePointsFromStatUpgrades(_0x11d179){if(_0x11d179["cmp"](a0_0x4dab4d)<=0x0)return a0_0x4dab4d;if(_0x11d179.layer===2&&Number.isFinite(_0x11d179.mag)&&_0x11d179.mag>=16)return Decimal.fromComponents(1,2,_0x11d179.mag+Math.log10(2.5));return _0x11d179["pow"](prestigePointsToStatsExponent)["floor"]();}';
+    if (code.split(originalCost).length !== 2)
+      throw new Error('Unsupported game source: stat-cost x^2.5 formula changed');
+    code = code.replace(originalCost, optimizedCost);
+  }
   try {
     vm.runInContext(code, context, {filename: 'game-module.js', timeout: 5000});
   } catch (error) {
