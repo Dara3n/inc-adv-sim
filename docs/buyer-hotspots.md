@@ -156,3 +156,48 @@ To profile the productive/idle distribution, generate the normal
 `gniller-buy-probe.js` and run the simulator with `BUY_PROFILE=1`,
 `BUY_PROFILE_DISTRIBUTION=1`, `UI=0`, `HASH=1`. The output contains
 `buyerDistribution` in addition to the basic purchase counters.
+
+
+## Reusing old/new stat costs within an actual purchase (BUY_COST_HOIST=1)
+
+A single successful buy in the dominant branch recomputes
+`getPrestigePointsFromStatUpgrades(oldStat)` up to six times and
+`getPrestigePointsFromStatUpgrades(targetStat)` up to three times.
+The `x^2.5` cost function is pure. Within that portion of the function
+both stat operands remain fixed until the final assignment.
+
+`tools/hoist-buyer-costs.js` starts with
+`gniller-buyer-memo.js` and generates `gniller-buyer-cost-hoist.js`.
+It computes the old stat's cost once before its first use, then computes
+the candidate new stat's cost once after preliminary purchase guards
+have passed. It leaves the original buy/reset call order intact and
+fails if the expected source structure or number of repeated expressions
+changes. Set `BUY_COST_HOIST=1` to select this opt-in engine.
+
+An alternating local benchmark of the **optimized simulator with all
+other settings held constant** over six simulated hours found:
+
+| Variant | Run 1 | Run 2 | Median |
+| --- | ---: | ---: | ---: |
+| `BUY_COST_HOIST=0` | 18.859 s | 18.839 s | **18.849 s** |
+| `BUY_COST_HOIST=1` | 15.114 s | 16.984 s | **16.049 s** |
+
+The *complete serialized state* SHA-256 matched
+(`7e988f262ab57a...`) on all four runs. This is a **14.9% median time
+reduction** in that specific local configuration, equivalent to
+approximately ×1,146 → ×1,346 over six simulated hours. The measured
+benefit on shorter two-hour runs has varied noticeably; the gain needs
+reproduction on the user's actual CPU and other saves. Do not treat
+it as a guaranteed performance improvement or as a solution to
+×10,000 by itself.
+
+The transform does not alter either of the source libraries or the
+game source, and preserves the existing source-level memoization of
+purchase configuration.
+
+To reproduce this particular experiment, generate all game
+transformations through `memoize-buyer-config.js`, then run
+`node tools/hoist-buyer-costs.js incremental-adventures`.
+The alternating benchmark is
+`HOURS=6 REPEATS=2 node tools/compare-buyer-cost-hoist.js`.
+It rejects any full-save hash mismatch.
