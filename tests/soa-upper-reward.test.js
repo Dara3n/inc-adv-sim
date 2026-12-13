@@ -59,6 +59,11 @@ test('reward verifier checks every numeric component and every serialized row',(
   assert.equal(mismatch.ok,false);
   assert.equal(mismatch.row,2);
 });
+test('manual existing-row reward uses the same component-exact addition',()=>{
+  const record=recordFor(fixture(7),6,17,1000);
+  record.mode='manualExisting';
+  assert.equal(checkUpperRewardSlice(record,D).ok,true);
+});
 test('invalid reward or timestamp fails without silently parsing strings',()=>{
   const record=recordFor(fixture(7),4,3,111);
   assert.throws(()=>checkUpperRewardSlice({...record,reward:'3'},D),TypeError);
@@ -71,6 +76,13 @@ const source=[
   'for(let i=0;i<5;i++)a0_0x4acd01.prestige[i][0]=new D(i);',
   'function a0_0x3cfa97(){return 333;}',
   'function getAvailablePrestigePoints(){return Array.from({length:5},()=>new D(7));}',
+  'function prestige(_0x387fe8){',
+  'var _0x15e216=getAvailablePrestigePoints()[_0x387fe8];',
+  'if(false){a0_0x4acd01.prestige[_0x387fe8][0]=new D(1);}',
+  'else{a0_0x4acd01["prestige"][_0x387fe8][0x0]=',
+  'a0_0x4acd01["prestige"][_0x387fe8][0x0]["plus"](_0x15e216);}',
+  'a0_0x4acd01["prestige"][_0x387fe8][0x12]=a0_0x3cfa97();',
+  '__resetSliceFinish("manual",_0x387fe8,null,a0_0x4acd01.prestige);}',
   'function a0_0x2e6ede(_0x45b7a4){',
   'var _0x3c33cb=getAvailablePrestigePoints()[_0x45b7a4];',
   'a0_0x4acd01["prestige"][_0x45b7a4][0x0]=',
@@ -109,6 +121,19 @@ test('upper reward instrumenter brackets original plus/timestamp only',()=>{
     {when:'before',balance:3,ts:0},
     {when:'after',balance:10,ts:333}
   ]);
+  const manualTrace=new Function(
+    'const recorded=[];'+
+    'function __upperRewardStart(mode,upper,points,rows){'+
+    'recorded.push({when:"before",mode,balance:rows[upper][0].n});return 1;}'+
+    'function __upperRewardFinish(mode,upper,token,rows){'+
+    'recorded.push({when:"after",mode,balance:rows[upper][0].n,ts:rows[upper][18]});}'+
+    'function __resetSliceFinish(){};'+
+    result.output+'prestige(2);return recorded;')();
+  assert.deepEqual(manualTrace,[
+    {when:'before',mode:'manualExisting',balance:2},
+    {when:'after',mode:'manualExisting',balance:9,ts:333}
+  ]);
+
 });
 test('upper reward source guard rejects changed update formula',()=>{
   const changed=make(source.replace('["plus"](_0x3c33cb)','["times"](_0x3c33cb)'));
