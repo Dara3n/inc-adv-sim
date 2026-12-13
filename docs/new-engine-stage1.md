@@ -1,6 +1,6 @@
 # New simulation engine — stage 1: independent lower-reset transition
 
-**Status: working isolated kernel and CI tests; user-save differential pending.**
+**Status: real original-source reset-loop differential verified (240 cases, Node 22/24); full independent game engine still pending.**
 
 ## Why this architecture exists
 
@@ -49,6 +49,41 @@ The first implementation stores original JSON slot encodings alongside
 the typed components, solely for byte-equivalent checkpoint
 reconstruction. Removing this duplication requires a later
 fully standalone serializer.
+
+## No-local-work source integration
+
+The new `.github/workflows/public-game-integration.yml` checks out
+the pinned public 2023 game source at commit
+`595baa2ed66906d19d5c61e0f3f840a2cc0ff24a` and validates its
+Git blob IDs before executing any transforms. `gniller-min.js` is
+627,603 bytes, matching the expected original version.
+
+It regenerates all eleven original source transforms and the reset-loop
+diagnostic source directly in CI on Node.js 22 and 24. The test
+`tools/verify-original-reset-loops.js` then extracts and executes
+**the real final-game lower-row reset loops** (manual and auto) as
+independent reference functions. It compares those against both the
+instrumented probe and the new typed-array state kernel.
+
+**Validated:** 240 real-code resets (120 manual, 120 auto),
+240 before/after probe captures verified, 20,160 Decimal component
+comparisons, 140 transfer-positive and 100 zero-transfer cases;
+no mismatches. Flags cover `undefined`, `null`, `0`, `1`, `'1'`
+and `2`, plus several reset depths and large layered Decimals.
+
+This removes the need to have the user execute these source-level
+logic tests on their machine. It is not a full-game test from a
+specific imported save, and it does not yet validate the new buyer
+or event engine, which do not exist.
+
+### User interaction policy
+
+Prefer running pinned public-game tests in CI. Ask for local execution
+only if validation requires state or environment not reproducible from
+the public source and deterministic fixtures. Do not equate public
+source logic validation with complete-game/savefile equivalence.
+
+---
 
 ## Test against REAL game transitions
 
