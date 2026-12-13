@@ -92,7 +92,7 @@ class PrestigeColumns {
    * timestamp. This kernel does NOT decide whether a reset should occur,
    * does NOT modify upper-row rewards and does NOT execute nested buyers.
    */
-  resetLower(upper,mode) {
+  resetLower(upper,mode,{upperFlagDefined=undefined}={}) {
     if (!Number.isInteger(upper) || upper <= 0 || upper >= this.length)
       throw new RangeError('Expected an unlocked upper layer > 0');
     if (mode !== 'manual' && mode !== 'auto')
@@ -100,7 +100,8 @@ class PrestigeColumns {
 
     const upperTail = this.tail[upper];
     const flag = upperTail[16-6];
-    const transfers = mode === 'manual' ? flag == 1 : flag !== undefined;
+    const transfers = mode === 'manual' ? flag == 1 :
+      (upperFlagDefined === undefined ? flag !== undefined : upperFlagDefined);
     const zero = new this.Decimal(0);
     let seed = zero;
     if (transfers) {
@@ -133,7 +134,9 @@ function checkResetSlice(record, Decimal) {
     throw new TypeError('Invalid reset-slice record');
   const columns = new PrestigeColumns(
     record.before.rows,Decimal,record.before.components);
-  const transition = columns.resetLower(record.upper,record.mode);
+  const transition = columns.resetLower(record.upper,record.mode,{
+    upperFlagDefined:record.before.upperFlagDefined
+  });
   const computed = columns.rows();
   const expected = record.after.rows;
   if (computed.length !== expected.length)
