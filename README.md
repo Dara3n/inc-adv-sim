@@ -652,3 +652,42 @@ HOURS=1 TRACE_MAX=10000 BUY_VARIANT=full \
 See [docs/buyer-event-oracle.md](docs/buyer-event-oracle.md) for all
 flags, coverage limitations and how to use this as a reference oracle
 when implementing a new batch or native purchase kernel.
+
+
+## Lower-layer reset arithmetic hoisting (RESET_SEED_HOIST=1)
+
+The original `prestige` and `a0_0x2e6ede` reset routines can calculate
+the **same upper-layer starting balance** and the costs of five purchased
+stats for *each lower layer*. The experimental
+`tools/hoist-reset-seeds.js` transform computes that balance once
+per reset, then **clones** the resulting Decimal into each affected
+lower row, preserving independent object identities and the original
+ordering of resets, timestamps and other assignments.
+
+This reduces repeated mathematics in a many-layer transition, not the
+number of required layer assignments. It is not a time-skipping engine.
+
+Local alternating six-hour trials (3 per variant) reproduced the
+**complete save SHA-256** and gave medians of **19.865 s reference versus
+18.217 s with the reset-seed transform** (8.3% less), although individual
+runs varied considerably. An independent half-hour differential trace
+matched **all 1,543 successive root-buyer save hashes**. These are
+fixture-specific experimental results; the flag remains off by default.
+
+After creating `gniller-buyer-budget-keys.js`, generate the new
+source and validate it with:
+
+```bash
+node tools/hoist-reset-seeds.js incremental-adventures
+node --test tests/smoke.test.js
+
+HOURS=6 REPEATS=2 node tools/compare-reset-seeds.js \
+  | tee benchmark-reset-seeds.log
+
+HOURS=0.5 BUY_VARIANT=reset TRACE_MAX=10000 \
+  node tools/compare-buyer-wave-traces.js \
+  | tee benchmark-reset-wave-hashes.log
+```
+
+See [docs/reset-seed-hoist.md](docs/reset-seed-hoist.md) for precise
+algorithmic assumptions and validation limits.
