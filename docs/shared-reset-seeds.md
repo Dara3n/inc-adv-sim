@@ -61,6 +61,7 @@ through `tools/hoist-reset-seeds.js`:
     HOURS=0.1 BUY_VARIANT=sharedguard DIRECT_CONTEXT=1 node tools/compare-buyer-wave-traces.js
     HOURS=0.1 BUY_VARIANT=shared DIRECT_CONTEXT=1 node tools/compare-buyer-wave-traces.js
     HOURS=6 REPEATS=3 VERIFY_GUARD=1 node tools/compare-shared-reset-seeds.js
+    WAVES=10000 LAYERS=32,64,128 REPEATS=4 node tools/bench-reset-allocations.js incremental-adventures
     node tools/report-reset-structure.js incremental-adventures
 
 The A/B script checks full-save SHA-256 at 0, 0.1, 0.5, 1, 3
@@ -73,6 +74,11 @@ call, including recursive calls.
 `tools/report-reset-structure.js` inspects only generated game
 source and prints reset assignment shapes for the next whole-wave
 kernel. It never reads a private save.
+
+The allocation microbenchmark uses the real local `break_eternity` module
+but synthetic reset waves; it isolates per-row cloning and cannot measure
+the whole-game speedup. If it is fast but the six-hour game A/B is not,
+that demonstrates the reset cloning accounts for too little total time.
 
 ## Outcome gate
 
