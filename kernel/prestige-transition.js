@@ -1,6 +1,7 @@
 'use strict';
 const {computeAvailablePrestigePoints,canSplitAutoPrestige}=
   require('./prestige-rewards.js');
+const {applySplitAutoGlobalCore}=require('./auto-global-reset.js');
 
 /**
  * Exact numerical Prestige-substate slice of a split-auto Prestige.
@@ -27,6 +28,15 @@ function attemptSplitAutoPrestige(columns,upper,context) {
       availableRewards:rewards.length};
   const reward=rewards[upper];
   const components={sign:reward.sign,layer:reward.layer,mag:reward.mag};
+  if(context.gameState!==undefined){
+    if(!context.gameState||context.gameState.tickClock!==context.now)
+      throw new TypeError('gameState.tickClock must match reward clock');
+    // Original a0_0x2e6ede invokes respawn/hero reset before granting
+    // the upper reward, so recompute heroAmountMultiplier from the
+    // PRE-reward Prestige rows. This optional object owns all other
+    // persisted fields; the numeric columns remain authoritative.
+    applySplitAutoGlobalCore(context.gameState,columns);
+  }
   columns.awardUpper(upper,components,context.now,'auto');
   const reset=upper>0?
     columns.resetLower(upper,'auto',{
