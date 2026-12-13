@@ -8,19 +8,17 @@ const save=path.resolve(process.env.SAVE_FILE||path.join(root,'save.txt'));
 const engine=path.join(root,'simulator','ia-native-active.js');
 const hours=Number(process.env.HOURS||'6'),repeats=Number(process.env.REPEATS||'3');
 const timeout=Number(process.env.TIMEOUT_MS||180000);
-const verifyGuard=false; // Prefix queries have no shared-object mutation mode.
 if(!Number.isFinite(hours)||hours<=0||!Number.isInteger(repeats)||repeats<1||repeats>15
    ||!Number.isFinite(timeout)||timeout<=0)
   throw Error('Use HOURS > 0, REPEATS 1..15 and TIMEOUT_MS > 0');
-for(const filename of ['gniller-reset-seed-hoist.js','gniller-prestige-prefix-query.js',
-  ...(verifyGuard?[]:[])])
+for(const filename of ['gniller-reset-seed-hoist.js','gniller-prestige-prefix-query.js'])
   if(!fs.existsSync(path.join(dir,filename)))
-    throw Error('Missing '+filename+'; run tools/share-reset-seeds.js');
+    throw Error('Missing '+filename+'; run tools/prestige-prefix-query.js');
 const points=hours>=6?[0.1,0.5,1,3,hours]:
   hours>=1?[0.1,0.5,hours]:[hours];
 const command=[engine,dir,save,...points.map(String)];
-const cases=[{name:'reference',enabled:false,guard:false},
-  {name:'prestige-prefix-query',enabled:true,guard:false}];
+const cases=[{name:'reference',enabled:false},
+  {name:'prestige-prefix-query',enabled:true}];
 const results={reference:[],'prestige-prefix-query':[]};
 let expected;
 function run(item,repetition,measure){
@@ -35,7 +33,7 @@ function run(item,repetition,measure){
     PRESTIGE_PREFIX_QUERY:item.enabled?'1':'0',
     SHARE_RESET_SEED:'0',SHARE_RESET_SEED_GUARD:'0',
     DIRECT_CONTEXT:process.env.DIRECT_CONTEXT==='0'?'0':'1',
-    HASH:'1'};
+    HASH:'1',PRESTIGE_CACHE_PROFILE:'1'};
   const r=spawnSync(process.execPath,command,{
     cwd:root,encoding:'utf8',timeout,maxBuffer:40*1024*1024,env:flags
   });
@@ -54,10 +52,10 @@ function run(item,repetition,measure){
     process.exit(2);
   }
   const last=records.at(-1),seconds=last.wallSeconds;
-  if(measure)results[item.name].push(seconds);
+  if(measure)results[item.name].push({seconds,cache:last.prestigeCacheProfile});
   console.log(item.name,'repetition',repetition,'wallSeconds',
     seconds.toFixed(3),'hash',hashes.at(-1).slice(0,12),
-    ...(item.guard?[{sharedResetGuard:last.sharedResetGuard}]:[]));
+    'prestigeCache',JSON.stringify(last.prestigeCacheProfile));
 }
 for(let repetition=0;repetition<repeats;repetition++){
   for(const item of repetition%2===0?cases:[...cases].reverse())
@@ -68,19 +66,21 @@ function median(values){
   const a=[...values].sort((a,b)=>a-b),mid=Math.floor(a.length/2);
   return a.length%2?a[mid]:(a[mid-1]+a[mid])/2;
 }
-const baseline=median(results.reference);
-const pairedSavingPercent=results.reference.map((seconds,i)=>
-  100*(seconds-results['prestige-prefix-query'][i])/seconds);
+const baseline=median(results.reference.map(v=>v.seconds));
+const pairedSavingPercent=results.reference.map((x,i)=>
+  100*(x.seconds-results['prestige-prefix-query'][i].seconds)/x.seconds);
 console.log('PAIRED',JSON.stringify({hours,repeats,
   savingPercentByRepetition:pairedSavingPercent,
   medianPairedSavingPercent:median(pairedSavingPercent),
   candidateFasterPairs:pairedSavingPercent.filter(x=>x>0).length,
   note:'Positive savings require consistent repeats; execution-order and thermal noise remain possible.'}));
 for(const [name,values] of Object.entries(results)){
-  const seconds=median(values);
+  const seconds=median(values.map(v=>v.seconds));
   console.log('SUMMARY',JSON.stringify({name,hours,repeats,
     medianSeconds:seconds,acceleration:hours*3600/seconds,
     relativeTimeSavingPercent:100*(baseline-seconds)/baseline,
-    minSeconds:Math.min(...values),maxSeconds:Math.max(...values),
+    minSeconds:Math.min(...values.map(v=>v.seconds)),
+    maxSeconds:Math.max(...values.map(v=>v.seconds)),
+    prestigeCacheLastRun:values.at(-1).cache,
     stateEquivalent:true,checkpoints:points,prefixQuery:true}));
 }
