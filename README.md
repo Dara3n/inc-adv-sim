@@ -746,3 +746,24 @@ HOURS=6 REPEATS=3 node tools/compare-context.js \
 ```
 
 [Design details, tests and trust boundary](docs/direct-context.md).
+
+
+## Typed-array reset microkernel research
+
+`tools/reset-soa-prototype.js` compares reset operations on ordinary
+arrays of `Decimal` objects against a structure-of-arrays
+(`Float64Array` fields for `sign`, `layer`, `mag`, stat slots and
+timestamps). It checks exact numeric component equality at intermediate
+checkpoints and measures both implementations in alternating order.
+
+**This is an isolated subsystem benchmark, not an integrated game
+optimization.** With 10,000 synthetic reset waves, the local prototype
+ran ×1.36 to ×2.20 faster for 64–256 layers. The prototype does not
+simulate purchases, combat, Ascension or the rest of the game; it
+cannot be used to claim a higher overall simulation acceleration.
+
+```bash
+LAYERS=128 WAVES=10000 node tools/reset-soa-prototype.js incremental-adventures
+```
+
+[Research results and integration prerequisites](docs/reset-soa-prototype.md).
