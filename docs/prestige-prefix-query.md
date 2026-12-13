@@ -63,11 +63,16 @@ existing final chain through `tools/hoist-reset-seeds.js`, then:
     node tools/prestige-prefix-query.js incremental-adventures
     node --test tests/prestige-prefix-query.test.js
     HOURS=0.1 BUY_VARIANT=prefix DIRECT_CONTEXT=1 node tools/compare-buyer-wave-traces.js
+    HOURS=0.1 node tools/inspect-prestige-prefix-queries.js
     HOURS=6 REPEATS=5 node tools/compare-prestige-prefix-query.js
 
 The six-hour A/B checks SHA-256 at 0, 0.1, 0.5, 1, 3 and 6h,
 alternates execution order, and reports paired savings as well as
-medians and Prestige cache hits/misses.
+medians and Prestige cache hits/misses. The separate 0.1h diagnostic
+reports how many reset queries request one layer and how many such calls
+miss the existing cache. Its `potentialUnusedHighRowsOnMiss` is only an
+upper-bound estimate, because the full getter may terminate early.
+Do not use the diagnostic's wall time for speed comparisons.
 
 ## Decision criterion
 
