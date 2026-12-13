@@ -51,7 +51,10 @@ Object.assign(context, {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const gameFilename = process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+if (process.env.SKIP_PRESTIGE_UI === '1' && process.env.UI !== '0') {
+  throw new Error('SKIP_PRESTIGE_UI=1 requires UI=0 because the generated engine omits progress text updates');
+}
 const decimalFilename = process.env.FAST_MUL === '1' ? 'break_eternity-fastmul.min.js' : 'break_eternity.min.js';
 for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename]) {
   let code = fs.readFileSync(path.join(sourceDir, filename), 'utf8');
