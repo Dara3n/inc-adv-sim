@@ -56,14 +56,15 @@ for(let seed=0;seed<420;seed++){
   };
   const columns=new PrestigeColumns(initial,Decimal,
     initial.map(row=>Array.from({length:6},(_,j)=>numeric(row[j]))));
-  const candidateOptions=options===undefined?undefined:
+  let candidateOptions=options===undefined?undefined:
     structuredClone(options);
+  if(upper>0&&candidateOptions===undefined)candidateOptions=[];
   const balance=values[(seed*7+3)%values.length];
   const now=100000+seed;
   executeOriginal(game,upper,new Decimal(balance),new Decimal(0),
     index=>perks[index]);
   const result=columns.appendNewLayer(numeric(balance),perks,{
-    now,options:upper===0?null:(candidateOptions||[])
+    now,options:upper===0?null:candidateOptions
   });
   // Actual source sets timestamp outside this initialization branch,
   // immediately before the reset loop. Reproduce that ONE separately
@@ -86,6 +87,9 @@ for(let seed=0;seed<420;seed++){
       sourceComponentsCompared++;
     }
   }
+  if(JSON.stringify(candidateOptions)!==JSON.stringify(game.options))
+    throw Error('UNLOCK_OPTIONS_MISMATCH '+JSON.stringify({seed,upper,
+      actual:candidateOptions,expected:game.options}));
   const createdOption=upper>0 &&
     !Array.isArray(options?.[21]?.[upper]);
   if(createdOption)newOptionRows++;
