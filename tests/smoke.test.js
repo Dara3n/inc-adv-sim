@@ -778,6 +778,9 @@ test('buyer corpus analyzer validates pre/post SHA256 and counts layer waves', (
     assert.equal(metrics.addedLayers,1);
     assert.equal(metrics.changedBalances,1);
     assert.equal(metrics.changedStats,1);
+    assert.equal(metrics.contiguousChangedWaves,1);
+    assert.equal(metrics.prefixChangedWaves,1);
+    assert.equal(metrics.noncontiguousChangedWaves,0);
     assert.equal(metrics.beforeHashVerified,1);
     assert.equal(metrics.afterHashVerified,1);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
