@@ -78,7 +78,9 @@ class PrestigeColumns {
   // Standalone upper reward for split auto prestige: the original branch
   // has a single Decimal.plus(reward) followed by a timestamp write.
   // Use captured binary64 reward fields; no text-to-Decimal conversion.
-  awardUpper(upper,reward,timestamp) {
+  awardUpper(upper,reward,timestamp,mode='auto') {
+    if(mode!=='auto'&&mode!=='manualExisting')
+      throw new TypeError('Expected existing-row auto/manual Prestige reward');
     this.index(upper,0);
     if (!reward || !['sign','layer','mag'].every(
       key => typeof reward[key] === 'number'))
@@ -92,7 +94,7 @@ class PrestigeColumns {
     const updated = this.decimal(upper,0).plus(points);
     this.setDecimal(upper,0,updated);
     this.tail[upper][18-6]=timestamp;
-    return {upper,mode:'auto',applied:true};
+    return {upper,mode,applied:true};
   }
 
   row(index) {
@@ -180,7 +182,7 @@ function checkResetSlice(record, Decimal) {
   return {ok:true,transition};
 }
 function checkUpperRewardSlice(record, Decimal) {
-  if (!record || record.mode !== 'auto' ||
+  if (!record || !['auto','manualExisting'].includes(record.mode) ||
       !record.before || !record.after ||
       !Array.isArray(record.before.rows) ||
       !Array.isArray(record.after.rows) ||
@@ -190,7 +192,7 @@ function checkUpperRewardSlice(record, Decimal) {
   const columns = new PrestigeColumns(
     record.before.rows,Decimal,record.before.components);
   const transition=columns.awardUpper(
-    record.upper,record.reward,record.timestamp);
+    record.upper,record.reward,record.timestamp,record.mode);
   const computed=columns.rows(),expected=record.after.rows;
   if(computed.length!==expected.length)
     return {ok:false,reason:'upper reward layer count changed',transition};
