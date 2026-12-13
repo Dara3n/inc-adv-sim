@@ -48,7 +48,8 @@ try{
         throw Error('Unsupported source: reset seed/writes changed in '+name);
       // The upper row is not modified while this lower-row prefix resets.
       // Original code allocates a NEW Decimal clone for each lower row.
-      // The candidate makes ONE fresh Decimal clone for the entire reset,\n      // avoiding any alias with an existing upper-row balance, then shares it.
+      // The candidate makes ONE fresh Decimal clone for the entire reset,
+      // avoiding any alias with an existing upper-row balance, then shares it.
       // All affected row-array references remain independent.
       fn=fn.replace(seed,'let _prestigeResetSeed;let _prestigeResetSharedCopy;');
       fn=fn.replace(target,
