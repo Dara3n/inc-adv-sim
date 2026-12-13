@@ -5,6 +5,7 @@ const path=require('node:path');
 const {PrestigeColumns}=require('../kernel/prestige-columns.js');
 const {computeAvailablePrestigePoints,canSplitAutoPrestige}=
   require('../kernel/prestige-rewards.js');
+const {attemptSplitAutoPrestige}=require('../kernel/prestige-transition.js');
 
 const dir=path.resolve(process.argv[2]||'incremental-adventures');
 const Decimal=require(path.join(dir,'break_eternity.min.js'));
@@ -103,6 +104,71 @@ function referenceGetter(state){
   return new Function(...inputs,snippet)(...args);
 }
 
+// Execute the actual game's auto-prestige function, with unrelated
+// combat/progression/UI callbacks replaced by inert observers. This
+// isolates the COMPLETE Prestige-row substate transition: independent
+// recurrence -> eligibility -> upper reward -> all lower row resets.
+const buyerToken='function a0_0x2e6ede(';
+const buyerStart=source.indexOf(buyerToken);
+const buyerEnd=source.indexOf('}function ',buyerStart);
+if(buyerStart<0||buyerEnd<0||source.split(buyerToken).length!==2)
+  throw Error('Unsupported original split-auto Prestige version');
+const originalAutoPrestige=source.slice(buyerStart,buyerEnd+1);
+const autoInputs=[
+  'a0_0x4acd01','getAvailablePrestigePoints','a0_0x140ab5',
+  'a0_0x4dab4d','a0_0x2eac57','a0_0x245104','a0_0x3cfa97',
+  'getPrestigePointsFromStatUpgrades','a0_0x372a71','a0_0x12fe24',
+  'a0_0x576579','a0_0x4b9c79','a0_0x57f0fd',
+  'a0_0x5e5080','a0_0x4286f8','upper'
+];
+const runOriginalAuto=new Function(...autoInputs,
+  'let i=0;'+originalAutoPrestige+
+  'return a0_0x2e6ede(upper);');
+function clonePrestigeRows(rows){
+  return rows.map(row=>row.map((value,index)=>
+    index<=5?new Decimal(value):value));
+}
+function referenceAutoTransition(rows,upper,context,rewards){
+  const game={
+    prestige:rows,level:new Decimal(context.level),
+    options:context.options,heroes:[],
+    currentExperience:new Decimal(0),experience:new Decimal(0)
+  };
+  const zero=new Decimal(0),one=new Decimal(1);
+  const noop=()=>{};
+  const cost=stat=>stat.cmp(zero)<=0?zero:
+    stat.pow(new Decimal(2.5)).floor();
+  const applied=runOriginalAuto(game,()=>rewards,one,zero,
+    noop,noop,()=>context.now,cost,
+    noop,noop,noop,noop,noop,noop,noop,upper);
+  return {applied,rows:game.prestige};
+}
+function assertPrestigeRowsExact(reference,columns,fixtureIndex,layer){
+  const actual=columns.rows();
+  if(actual.length!==reference.length)
+    throw Error('TRANSITION_ROW_COUNT '+JSON.stringify({
+      fixtureIndex,layer,expected:reference.length,actual:actual.length}));
+  for(let i=0;i<reference.length;i++){
+    if(JSON.stringify(actual[i])!==JSON.stringify(reference[i]))
+      throw Error('TRANSITION_WIRE_MISMATCH '+JSON.stringify({
+        fixtureIndex,layer,row:i,
+        actual:actual[i],expected:reference[i]
+      }));
+    for(let j=0;j<6;j++){
+      const index=columns.index(i,j),target=reference[i][j];
+      if(!Object.is(columns.sign[index],target.sign)||
+         !Object.is(columns.layer[index],target.layer)||
+         !Object.is(columns.mag[index],target.mag))
+        throw Error('TRANSITION_DECIMAL_MISMATCH '+JSON.stringify({
+          fixtureIndex,layer,row:i,slot:j,
+          actual:{sign:columns.sign[index],
+            layer:columns.layer[index],mag:columns.mag[index]},
+          expected:{sign:target.sign,layer:target.layer,mag:target.mag}
+        }));
+    }
+  }
+}
+
 const values=[
   0,1,2,3,7,17,50,51,99,100,101,
   0.125,0.9999999999,12345.625,'1e-14','1e30','1e90',
@@ -148,6 +214,8 @@ function fixture(i){
 }
 let comparisons=0,withAscension=0,noAscension=0;
 let maxComputedRows=0,withCooldown=0,eligibleAuto=0;
+let entirePrestigeTransitions=0,appliedTransitions=0;
+let transitionRowsChecked=0;
 for(let i=0;i<320;i++){
   const state=fixture(i);
   if(state.ascension===undefined)noAscension++;else withAscension++;
@@ -181,6 +249,8 @@ for(let i=0;i<320;i++){
   maxComputedRows=Math.max(maxComputedRows,computed.length);
   const layer=rows.length?Math.floor(rand()*rows.length):0;
   const options= i%7===0?[0,1]:[0,0];
+  const context={...state,options,
+    upperFlagDefined:typeof rows[layer]?.[16]!=='undefined'};
   const manualEligibility=expected[layer]!==undefined;
   const referenceAuto=(new Decimal(state.level).cmp(new Decimal(1))>0||
       options[1]==1) && expected[layer]!==undefined &&
@@ -190,11 +260,26 @@ for(let i=0;i<320;i++){
   if(referenceAuto!==candidateAuto)
     throw Error('ELIGIBILITY_MISMATCH '+JSON.stringify({i,layer}));
   if(referenceAuto)eligibleAuto++;
+
+  if(rows.length>0){
+    const originalRows=clonePrestigeRows(rows);
+    const original=referenceAutoTransition(originalRows,layer,context,expected);
+    const newColumns=new PrestigeColumns(rows,Decimal,exactRows);
+    const applied=attemptSplitAutoPrestige(newColumns,layer,context);
+    if(!!original.applied!==applied.applied)
+      throw Error('TRANSITION_ELIGIBILITY_MISMATCH '+JSON.stringify({
+        i,layer,expected:original.applied,actual:applied.applied}));
+    assertPrestigeRowsExact(original.rows,newColumns,i,layer);
+    entirePrestigeTransitions++;
+    transitionRowsChecked+=rows.length;
+    if(applied.applied)appliedTransitions++;
+  }
 }
 console.log('ORIGINAL_PRESTIGE_REWARD_PASS',JSON.stringify({
   scenarios:320,decimalComponentsExact:true,wireExact:true,
   comparedRewards:comparisons,withAscension,noAscension,
   withCooldown,maxComputedRows,eligibleAuto,
+  entirePrestigeTransitions,appliedTransitions,transitionRowsChecked,
   source:'actual gniller-literals.js getAvailablePrestigePoints',
   independentKernel:'kernel/prestige-rewards.js',
   note:'Numeric return values, not getter incidental UI/armory effects; exact game Decimal backend'
