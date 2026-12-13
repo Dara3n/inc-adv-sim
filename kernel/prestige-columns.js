@@ -132,6 +132,9 @@ function checkResetSlice(record, Decimal) {
   if (!record || !record.before || !record.after ||
       !Array.isArray(record.before.rows) || !Array.isArray(record.after.rows))
     throw new TypeError('Invalid reset-slice record');
+  if(record.mode==='auto' &&
+      typeof record.before.upperFlagDefined!=='boolean')
+    throw new TypeError('Auto reset needs original upperFlagDefined metadata');
   const columns = new PrestigeColumns(
     record.before.rows,Decimal,record.before.components);
   const transition = columns.resetLower(record.upper,record.mode,{
