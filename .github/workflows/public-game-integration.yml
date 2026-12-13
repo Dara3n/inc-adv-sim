@@ -1,0 +1,59 @@
+name: Public game source transform integration
+
+on:
+  push:
+    branches:
+      - architecture/soa-reset-transition-slice-20261213
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  source-transform:
+    name: pinned game source (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Fetch and hash-verify pinned public game source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p incremental-adventures
+          BASE="https://raw.githubusercontent.com/g8hh/incremental-adventures/595baa2ed66906d19d5c61e0f3f840a2cc0ff24a/"
+          for file in gniller-min.js lodash.min.js break_eternity.min.js aes.js; do
+            curl -fsSL --retry 3 --connect-timeout 10 "${BASE}${file}" \
+              -o "incremental-adventures/${file}"
+          done
+          # Git blob IDs catch corruption and wrong versions.
+          test "$(git hash-object incremental-adventures/gniller-min.js)" = "1a662abcf39698953e9d2ee12896450cefccf4f0"
+          test "$(git hash-object incremental-adventures/lodash.min.js)" = "13ec307dac5a6f5248312146f94d3a3ab84515e5"
+          test "$(git hash-object incremental-adventures/break_eternity.min.js)" = "6176a970fe7907013769aef11293bbcb67876382"
+          test "$(git hash-object incremental-adventures/aes.js)" = "827503cbd69fa38b520d8c6a5ce32a69e380d134"
+          test "$(wc -c < incremental-adventures/gniller-min.js)" -eq 627603
+      - name: Run FULL real-source optimizer pipeline and reset probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tool in \
+            predecode hoist-prestige prestige-denominators \
+            prestige-scales prestige-bonus-reuse remove-prestige-ui \
+            memoize-buyer-config hoist-buyer-costs \
+            hoist-buyer-budget hoist-prestige-table-keys \
+            hoist-reset-seeds
+          do
+            node "tools/${tool}.js" incremental-adventures
+          done
+          node tools/build-reset-slice-probe.js incremental-adventures
+          node --check incremental-adventures/gniller-reset-seed-hoist.js
+          node --check incremental-adventures/gniller-reset-slice-probe.js
+          node --test tests/soa-reset-slice.test.js
+          echo "PUBLIC_SOURCE_TRANSFORM_PASS"
