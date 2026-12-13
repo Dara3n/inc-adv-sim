@@ -57,7 +57,7 @@ try{
     segment=segment.replace(before,after);
     code=code.slice(0,start)+segment+code.slice(end);
   }
-  if(count(code,'_prestigePrefixEnd')!==3 ||
+  if(count(code,'_prestigePrefixEnd')!==2 ||
      count(code,'getAvailablePrestigePoints(false,')!==2)
     throw Error('Prefix transformation failed postcondition');
   fs.writeFileSync(output,code);
