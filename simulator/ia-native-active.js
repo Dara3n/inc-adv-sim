@@ -143,6 +143,24 @@ for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename
       throw new Error('Unsupported game source: stat-cost x^2.5 formula changed');
     code = code.replace(originalCost, optimizedCost);
   }
+  if (filename === gameFilename && process.env.PRESTIGE_PREFIX_LOOP_PROFILE === '1') {
+    // Diagnostic-only: measure the EXACT number of iterations performed by
+    // the Prestige getter's forward layer recurrence, on both source modes.
+    // The counter is outside the save and adds overhead; never time it.
+    const start=code.indexOf('function getAvailablePrestigePoints(');
+    const end=code.indexOf('return _0x542c87;',start);
+    if(start<0||end<0)throw Error('Cannot instrument Prestige getter');
+    const originalLoop='for(let _0x4001b8=0x1;_0x4001b8<Number["MAX_SAFE_INTEGER"];_0x4001b8++){';
+    const prefixLoop='for(let _0x4001b8=0x1;_0x4001b8<_prestigePrefixEnd;_0x4001b8++){';
+    const target=process.env.PRESTIGE_PREFIX_QUERY === '1'?prefixLoop:originalLoop;
+    const fn=code.slice(start,end);
+    if(fn.split(target).length!==2)
+      throw Error('Cannot find expected Prestige loop for iteration instrumentation');
+    code=code.slice(0,start)+
+      'var _prestigeExactLoopIterations=0;'+
+      fn.replace(target,target+'++_prestigeExactLoopIterations;')+
+      code.slice(end);
+  }
   try {
     runGame(code, context, {filename: 'game-module.js', timeout: 5000});
   } catch (error) {
@@ -574,6 +592,9 @@ const buyProfile = () => runGame(`
   })()
 `, context);
 const benchRecord = record => ({
+  ...(process.env.PRESTIGE_PREFIX_LOOP_PROFILE === '1' ? {
+    prestigeExactLoopIterations:runGame('_prestigeExactLoopIterations',context)
+  } : {}),
   ...(prestigeQueryProfileEnabled ? {
     prestigeQueryProfile:runGame('({..._prestigeQueryStats})',context)
   } : {}),
