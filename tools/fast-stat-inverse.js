@@ -15,7 +15,7 @@ try {
   // is represented by (sign=1,layer=2,mag+log10(0.4)).
   // All other cases use the unmodified original formula.
   const optimized='function getStatUpgradesFromPrestigePoints(_0xa030b2){'+
-    'if(_0xa030b2.sign===1&&_0xa030b2.layer===2&&Number.isFinite(_0xa030b2.mag))'+
+    'if(_0xa030b2.sign===1&&_0xa030b2.layer===2&&Number.isFinite(_0xa030b2.mag)&&_0xa030b2.mag>=16)'+
     'return Decimal.fromComponents(1,2,_0xa030b2.mag+Math.log10(0.4));'+
     'return _0xa030b2["pow"](statsToPrestigePointsExponent)["floor"]();}';
   code=code.replace(original,optimized);
