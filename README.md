@@ -591,3 +591,31 @@ without `HASH=1` or the V8 CPU profiler (both add some overhead).
 The original `STEP=1000` remains unchanged and is the reference.
 
 [Hotspot profile and architectural next steps](docs/x10k-profile.md).
+
+
+## Buyer-wave profiling and longer regression
+
+A buyer invocation often changes many Prestige Layers. The new
+`BUY_WAVE_PROFILE=1` mode (requires `UI=0`) records snapshots of
+balances, stat slots and layer counts before/after each **root**
+auto-buyer invocation, including nested buyer calls. It also counts
+calls to the original prestige/reset entry points.
+
+In the local reference save during six minutes:
+307 root buyer calls, 245 changing the layer count, 148 affecting
+**50 or more layer rows**, and 107 rows touched in the largest wave.
+The profiler preserved the complete save hash at six minutes.
+Its snapshots are diagnostic and expensive; **never use this flag for
+throughput benchmarks**. See [docs/buyer-waves.md](docs/buyer-waves.md).
+
+A separate long-run comparison between `gniller-buyer-memo.js` and
+the fully transformed `gniller-buyer-budget-keys.js`, using the same
+engine setup and checkpoints, produced **identical full save SHA-256**
+at 0, 3, 6 and 12 simulated hours. The corresponding wall times
+were 14.08 s vs 12.06 s at 3 h, 26.44 s vs 22.00 s at 6 h,
+and 49.91 s vs 45.03 s at 12 h. These are **single runs**,
+not confidence intervals; user hardware and other saves must still
+be tested.
+
+The CPU profile, transformation chains and their limitations are
+documented in [docs/x10k-profile.md](docs/x10k-profile.md).
