@@ -63,4 +63,5 @@ jobs:
           node tools/verify-original-reset-loops.js incremental-adventures
           node tools/verify-original-upper-rewards.js incremental-adventures
           node tools/verify-original-prestige-rewards.js incremental-adventures
+          node tools/verify-original-prestige-unlocks.js incremental-adventures
           echo "PUBLIC_SOURCE_TRANSFORM_PASS"
