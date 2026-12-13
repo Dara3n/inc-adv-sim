@@ -17,3 +17,7 @@ jobs:
         run: |
           node --test tests/smoke.test.js
           node --test tests/soa-reset-slice.test.js
+          node --check tools/build-reset-slice-probe.js
+          node --check tools/verify-reset-slices.js
+          node --check tools/run-reset-slice-check.js
+          node --check kernel/prestige-columns.js
