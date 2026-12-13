@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'remove-prestige-ui.js', 'probe-passive-stability.js', 'probe-auto-purchases.js', 'fast-stat-inverse.js', 'check-fast-inverse.js', 'compare-fast-inverse.js', 'prestige-batch-prototype.js', 'compare-prestige-ui.js', 'compare-no-panel.js', 'memoize-buyer-config.js', 'compare-buyer-memo.js', 'hoist-buyer-costs.js', 'compare-buyer-cost-hoist.js', 'hoist-buyer-budget.js', 'hoist-prestige-table-keys.js', 'compare-buyer-kernel.js', 'hoist-reset-seeds.js', 'compare-reset-seeds.js', 'compare-context.js', 'reset-soa-prototype.js', 'compare-buyer-wave-traces.js', 'analyze-buyer-corpus.js', 'inspect-buyer-corpus.js', 'check-cost-layer2.js', 'compare-cost-layer2.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -662,7 +662,7 @@ test('buyer event tracing preserves complete state and emits ordered wave hashes
           CACHE_ASCENSION:'1',CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',
           RENDER:'0',NO_PANEL:'1',BUYER_MEMO:'1',BUY_COST_HOIST:'0',
           TABLE_KEYS_ONCE:'0',HASH:'1',
-          BUY_TRACE_PATH:trace?traceFile:'',BUY_TRACE_FULL:'1',BUY_TRACE_MAX:'1000'}
+          BUY_TRACE_PATH:trace?traceFile:'',BUY_TRACE_FULL:'1', BUY_TRACE_BEFORE:'1',BUY_TRACE_MAX:'1000'}
       });
       assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
       const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
@@ -678,6 +678,8 @@ test('buyer event tracing preserves complete state and emits ordered wave hashes
       assert.equal(entries[i].event,i+1);
       assert.match(entries[i].sha256,/^[a-f0-9]{64}$/);
       assert.ok(entries[i].state && typeof entries[i].state==='object');
+      assert.match(entries[i].beforeSHA256,/^[a-f0-9]{64}$/);
+      assert.ok(entries[i].beforeState && typeof entries[i].beforeState==='object');
     }
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -747,4 +749,36 @@ test('typed-array reset prototype matches Decimal state components at checkpoint
   assert.equal(result.status,0,result.stderr||result.stdout);
   assert.match(result.stdout,/"componentExact":true/);
   assert.match(result.stdout,/"scope":"isolated reset writes only, not a full-game acceleration"/);
+});
+
+
+test('buyer corpus analyzer validates pre/post SHA256 and counts layer waves', () => {
+  const os=require('node:os');
+  const {createHash}=require('node:crypto');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ia-buyer-corpus-synthetic-'));
+  const filename=path.join(dir,'sample.jsonl');
+  try {
+    const hash=obj=>createHash('sha256').update(JSON.stringify(obj)).digest('hex');
+    const before={prestige:[['10','1','0','0','0','0',0]],floor:'1'};
+    const after={prestige:[['12','2','0','0','0','0',0],
+      ['1','0','0','0','0','0',0]],floor:'1'};
+    fs.writeFileSync(filename,JSON.stringify({
+      event:1,virtualNow:1,tickClock:1,args:'[]',
+      beforeState:before,beforeSHA256:hash(before),
+      state:after,sha256:hash(after)
+    })+'\n');
+    const result=spawnSync(process.execPath,[
+      path.join(base,'tools','analyze-buyer-corpus.js'),filename
+    ],{cwd:base,encoding:'utf8',timeout:30000});
+    assert.equal(result.status,0,result.stderr||result.stdout);
+    const line=result.stdout.split(/\r?\n/).find(s=>s.startsWith('BUYER_CORPUS_SUMMARY '));
+    assert.ok(line,result.stdout);
+    const metrics=JSON.parse(line.slice('BUYER_CORPUS_SUMMARY '.length));
+    assert.equal(metrics.events,1);
+    assert.equal(metrics.addedLayers,1);
+    assert.equal(metrics.changedBalances,1);
+    assert.equal(metrics.changedStats,1);
+    assert.equal(metrics.beforeHashVerified,1);
+    assert.equal(metrics.afterHashVerified,1);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
