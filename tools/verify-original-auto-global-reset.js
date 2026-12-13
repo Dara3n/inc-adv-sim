@@ -39,11 +39,20 @@ const logGroup=getFn('addCombatLog');
 const logEnd=logGroup.indexOf('}var a0_0x795e6b=null;');
 if(logEnd<0)throw Error('Unsupported original addCombatLog separation');
 const exactAddCombatLog=logGroup.slice(0,logEnd+1);
+const respawnGroup=getFn('a0_0x2eac57');
+const respawnEnd=respawnGroup.indexOf('}else{');
+if(respawnEnd<0||
+   !respawnGroup.startsWith('function a0_0x2eac57(_0x34ed4d=null){if(_0x34ed4d!=null){'))
+  throw Error('Unsupported original respawn path');
+// The rest of a0_0x2eac57 generates enemy teams and combat state.
+// This differential tests only its FIRST branch, before the next
+// shared combat-generation code (which the candidate has not ported).
+const originalRespawnBranch=respawnGroup.slice(0,respawnEnd+1)+'}';
 const code=[
   'var i=0,i2=0;',
   getFn('renderNumber'),
   exactAddCombatLog,
-  getFn('a0_0x2eac57'),
+  originalRespawnBranch,
   getFn('a0_0x245104'),
   'return function executeOriginalCore(){'+globalWrites+'};'
 ].join('\n');
@@ -124,7 +133,8 @@ const checked={
   sourceFunctions:['a0_0x2e6ede','a0_0x2eac57',
     'a0_0x245104','addCombatLog','renderNumber'],
   fullGameEngine:false,
-  savedCoreExact:true
+  savedCoreExact:true,
+  excludedOriginalRespawnWork:'enemy generation and turn resets'
 };
 for(let i=0;i<800;i++){
   const initial=fixture(i);
