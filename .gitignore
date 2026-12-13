@@ -33,3 +33,6 @@ gniller-event-probe.js
 
 # Instrumented source for research only
 gniller-buy-probe.js
+
+# Optional normalized layer2 inverse experiment
+gniller-fast-inverse.js
