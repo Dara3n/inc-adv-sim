@@ -8,6 +8,7 @@ const save=path.resolve(process.env.SAVE_FILE||path.join(root,'save.txt'));
 const engine=path.join(root,'simulator','ia-native-active.js');
 const hours=Number(process.env.HOURS||'6'),repeats=Number(process.env.REPEATS||'3');
 const timeout=Number(process.env.TIMEOUT_MS||180000);
+const prestigeCacheEnabled=process.env.TEST_PRESTIGE_CACHE!=='0';
 if(!Number.isFinite(hours)||hours<=0||!Number.isInteger(repeats)||repeats<1||repeats>15
    ||!Number.isFinite(timeout)||timeout<=0)
   throw Error('Use HOURS > 0, REPEATS 1..15 and TIMEOUT_MS > 0');
@@ -24,7 +25,7 @@ let expected;
 function run(item,repetition,measure){
   const flags={...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
     LITERALS:'1',HOIST:'1',DENOM:'1',SCALE:'1',BONUS_REUSE:'1',
-    SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',CACHE_ASCENSION:'1',
+    SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:prestigeCacheEnabled?'1':'0',CACHE_ASCENSION:'1',
     CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',FAST_INVERSE:'0',
     FAST_COST_LAYER2:'0',NO_PANEL:'1',NO_STATS_PANEL:'1',
     BUYER_MEMO:'1',TABLE_KEYS_ONCE:'1',RESET_SEED_HOIST:'1',
@@ -33,7 +34,7 @@ function run(item,repetition,measure){
     PRESTIGE_PREFIX_QUERY:item.enabled?'1':'0',
     SHARE_RESET_SEED:'0',SHARE_RESET_SEED_GUARD:'0',
     DIRECT_CONTEXT:process.env.DIRECT_CONTEXT==='0'?'0':'1',
-    HASH:'1',PRESTIGE_CACHE_PROFILE:'1'};
+    HASH:'1',PRESTIGE_CACHE_PROFILE:prestigeCacheEnabled?'1':'0'};
   const r=spawnSync(process.execPath,command,{
     cwd:root,encoding:'utf8',timeout,maxBuffer:40*1024*1024,env:flags
   });
@@ -82,5 +83,6 @@ for(const [name,values] of Object.entries(results)){
     minSeconds:Math.min(...values.map(v=>v.seconds)),
     maxSeconds:Math.max(...values.map(v=>v.seconds)),
     prestigeCacheLastRun:values.at(-1).cache,
-    stateEquivalent:true,checkpoints:points,prefixQuery:true}));
+    stateEquivalent:true,checkpoints:points,prefixQuery:true,
+    prestigeCacheEnabled}));
 }
