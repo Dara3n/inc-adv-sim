@@ -7,8 +7,9 @@
 With RESET_SEED_HOIST=1, the engine already computes the same seed
 once per Prestige reset and then clones it with `new Decimal(seed)` for
 every lower layer. These clones have identical numeric components.
-If downstream code treats them as immutable values, a single
-shared Decimal instance can replace N per-reset heap allocations.
+If downstream code treats them as immutable values, we can allocate
+**one fresh Decimal clone per reset** and share it across lower rows,
+rather than allocating one clone per row.
 
 ## Implementation
 
@@ -16,9 +17,10 @@ shared Decimal instance can replace N per-reset heap allocations.
   and builds `gniller-reset-seed-shared.js` and
   `gniller-reset-seed-shared-guard.js`.
 - The only actual game arithmetic change in both reset routines is
-  changing `row[0]=new Decimal(_prestigeResetSeed)` into
-  `row[0]=_prestigeResetSeed`. All other game statements run in the
-  same order with the same argument values.
+  changing `row[0]=new Decimal(_prestigeResetSeed)` into a
+  lazily created **one-per-reset** `new Decimal(_prestigeResetSeed)`
+  copy, then assigning that copy to every affected lower row. This
+  prevents aliasing the upper row if the original sum returns its input.
 - Runtime `SHARE_RESET_SEED=1` selects the fast variant, disabled by default.
 - `SHARE_RESET_SEED_GUARD=1` adds a diagnostic Proxy around each
   distinct seed object, reused among rows by WeakMap. It **throws**
@@ -47,7 +49,8 @@ serialized-state equality across two resets, verifies that shared
 objects really reuse identity, confirms the guard detects mutation
 and rejects changed source patterns. Independent JavaScript execution
 of the same synthetic source produced identical serialized states,
-8 avoided clones over 2 reset events, and the expected mutation
+8 clone sites over 2 reset events, reduced to 2 new Decimal objects
+(6 allocations avoided), and the expected mutation
 exception. Private game assets and save were not available.
 
 From the repository root, after regenerating the standard source chain
