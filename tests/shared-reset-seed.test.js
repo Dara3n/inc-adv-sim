@@ -28,24 +28,26 @@ function generate(source=original){
       guard:fs.existsSync(guard)?fs.readFileSync(guard,'utf8'):null};
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
-function run(code,mutate){
+function run(code,mutate,zeroBonus=false){
   const prefix=[
     'class Decimal{constructor(v){this.mag=v instanceof Decimal?v.mag:v;',
     'this.sign=Math.sign(this.mag);this.layer=0;}',
-    'plus(v){return new Decimal(this.mag+v.mag);}}',
+    'plus(v){if(v.mag===0)return this;return new Decimal(this.mag+v.mag);}}',
     'function getPrestigePointsFromStatUpgrades(v){return v;}',
     'var a0_0x4acd01={prestige:Array.from({length:5},(_,i)=>',
     '[new Decimal(10+i),...Array.from({length:5},(_,k)=>new Decimal(k+i+1))])};'
   ].join('\n');
   const suffix=[
     'const states=[];',
+    zeroBonus?'for(let k=1;k<=5;k++)a0_0x4acd01.prestige[4][k]=new Decimal(0);':'',
     'function snapshot(){states.push(JSON.stringify(a0_0x4acd01));}',
     'prestige(4);snapshot();',
     'a0_0x4acd01.prestige[4][0]=new Decimal(51);',
     'a0_0x2e6ede(4);snapshot();',
     'const shared=Object.is(a0_0x4acd01.prestige[0][0],a0_0x4acd01.prestige[1][0]);',
+    'const upperShared=Object.is(a0_0x4acd01.prestige[0][0],a0_0x4acd01.prestige[4][0]);',
     mutate?'a0_0x4acd01.prestige[0][0].mag=999;':'',
-    'return {states,shared,counters:typeof _sharedResetSeedGuardCounters=== "undefined"?',
+    'return {states,shared,upperShared,counters:typeof _sharedResetSeedGuardCounters=== "undefined"?',
     'null:{..._sharedResetSeedGuardCounters}};'
   ].join('\n');
   return new Function(prefix+code+suffix)();
@@ -65,6 +67,18 @@ test('shared values match exact serialized original through multiple resets',()=
   assert.equal(guard.shared,true);
   assert.equal(guard.counters.copiesReplaced,8);
   assert.equal(guard.counters.uniqueSharedSeeds,2);
+});
+test('sharing never aliases a zero-bonus upper row',()=>{
+  const generated=generate();
+  const originalResult=run(original,false,true);
+  const fast=run(generated.fast,false,true);
+  const guard=run(generated.guard,false,true);
+  assert.deepEqual(fast.states,originalResult.states);
+  assert.deepEqual(guard.states,originalResult.states);
+  assert.equal(fast.shared,true);
+  assert.equal(guard.shared,true);
+  assert.equal(fast.upperShared,false);
+  assert.equal(guard.upperShared,false);
 });
 test('guard throws on in-place Decimal mutation instead of silently diverging',()=>{
   const source=generate();
