@@ -29,6 +29,9 @@ jobs:
           curl --fail --location --retry 3 --silent --show-error \
             https://raw.githubusercontent.com/g8hh/incremental-adventures/595baa2ed66906d19d5c61e0f3f840a2cc0ff24a/gniller-min.js \
             -o incremental-adventures/gniller-min.js
+          curl --fail --location --retry 3 --silent --show-error \
+            https://raw.githubusercontent.com/g8hh/incremental-adventures/595baa2ed66906d19d5c61e0f3f840a2cc0ff24a/break_eternity.min.js \
+            -o incremental-adventures/break_eternity.min.js
           test "$(wc -c < incremental-adventures/gniller-min.js)" -eq 627603
       - name: Rebuild optimized game and instrument live reset loops
         run: |
@@ -47,3 +50,5 @@ jobs:
           node --check incremental-adventures/gniller-reset-slice-probe.js
           node --check incremental-adventures/gniller-reset-upper-reward-probe.js
           node --test tests/soa-reset-slice.test.js
+          node --test tests/soa-upper-reward.test.js
+          node --test tests/soa-real-decimal.test.js
