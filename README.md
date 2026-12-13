@@ -691,3 +691,58 @@ HOURS=0.5 BUY_VARIANT=reset TRACE_MAX=10000 \
 
 See [docs/reset-seed-hoist.md](docs/reset-seed-hoist.md) for precise
 algorithmic assumptions and validation limits.
+
+
+## Direct V8 backend (DIRECT_CONTEXT=1): major exact-state speedup candidate
+
+The headless simulator can now run the original game engine in Node's
+**main V8 global context**, rather than a separate `vm` context.
+This avoids cross-context overhead while using the **same JavaScript
+game source, the same event sequence, the same Decimal library and the
+same STEP=1000**. It is an execution-mode optimization, *not*
+an approximate engine.
+
+The flag `DIRECT_CONTEXT=1` is **disabled by default** for safety.
+It exposes Node's global process environment to the game scripts:
+**enable only for trusted source code**. Use a new Node process for
+each independent simulation. Do not execute arbitrary third-party or
+unverified save-provided scripts in direct mode.
+
+On the local test fixture, the one-hour median over three alternating
+runs improved **4.400 s → 3.150 s** (28.4% less). A six-hour pair
+was 20.822 s → 12.370 s (40.6% less), with identical SHA-256 at
+3 and 6 hours. A twelve-hour direct run produced the same hash as
+a previous separate-context twelve-hour run. The user's CPU may
+behave differently; run the public simulator A/B below before
+accepting the performance claim.
+
+`tools/compare-context.js` starts each variant in a **fresh process**
+and validates the full save-state hashes at 0, 0.5, 1, 3 and 6 hours.
+It alternates execution order, reports medians and fails fast on
+any divergence.
+
+**Complete command block:**
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node tools/memoize-buyer-config.js incremental-adventures
+node tools/hoist-buyer-costs.js incremental-adventures
+node tools/hoist-buyer-budget.js incremental-adventures
+node tools/hoist-prestige-table-keys.js incremental-adventures
+node tools/hoist-reset-seeds.js incremental-adventures
+
+# Requires a local save.txt plus the game source assets.
+node --test tests/smoke.test.js
+
+# Full save hashes must match at every intermediate checkpoint.
+HOURS=6 REPEATS=3 node tools/compare-context.js \
+  | tee benchmark-direct-context.log
+```
+
+[Design details, tests and trust boundary](docs/direct-context.md).
