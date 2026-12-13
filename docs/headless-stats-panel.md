@@ -78,3 +78,38 @@ DIRECT_CONTEXT=0 HOURS=6 REPEATS=2 \
 This feature intentionally does not change the default game
 or the normal GUI behavior. The user should only activate it
 inside trusted, fully headless simulations.
+
+
+## Six-hour negative result and compiler-flag experiments
+
+A later independent local **six-hour** A/B pair using the decoded
+original source and the same direct-context harness returned:
+
+| Mode | Wall seconds | Full-save state SHA256 |
+| --- | ---: | --- |
+| Original stats panel | **21.706** | `7e988f262ab57a...` |
+| `NO_STATS_PANEL=1` | 22.232 | **same** |
+
+The six-hour candidate was **2.4% slower** in this pair. There is
+considerable execution noise; the result does not prove that the
+optimization always hurts, but it **invalidates any claim of a
+sustained 5–11% speedup** based solely on earlier short runs.
+Consequently `NO_STATS_PANEL` remains disabled by default and
+should not be enabled without a positive alternating six-hour
+benchmark on the exact intended runtime and hardware.
+
+Two additional V8 compilation options were investigated locally on
+the direct-context backend:
+
+- `--max-optimized-bytecode-size=262144`: one 0.5-hour trial
+  was faster (2.104 s → 1.844 s), but in two alternating
+  **two-hour** pairs the larger limit was slightly **slower**
+  (reference median approximately 7.342 s vs 7.451 s).
+- `--maglev`: the initial 0.5-hour trial was slower
+  (2.173 s vs 2.104 s without Maglev).
+
+These options preserve numerical state (they change compiler
+optimization decisions, not game logic), but neither demonstrated
+a reliable speedup. They are **not recommended** as a default
+configuration. No 12-hour simulation was attempted, consistent
+with the six-hour benchmark policy.
