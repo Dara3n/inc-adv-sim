@@ -35,7 +35,9 @@ function attemptSplitAutoPrestige(columns,upper,context) {
     // the upper reward, so recompute heroAmountMultiplier from the
     // PRE-reward Prestige rows. This optional object owns all other
     // persisted fields; the numeric columns remain authoritative.
-    applySplitAutoGlobalCore(context.gameState,columns);
+    applySplitAutoGlobalCore(context.gameState,columns,{
+      runtime:context.runtime??null
+    });
   }
   columns.awardUpper(upper,components,context.now,'auto');
   const reset=upper>0?
