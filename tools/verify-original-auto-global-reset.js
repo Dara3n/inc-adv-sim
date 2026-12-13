@@ -35,10 +35,14 @@ for(const expected of [
   if(!globalWrites.includes(expected))
     throw Error('Missing original reset write '+expected);
 }
+const logGroup=getFn('addCombatLog');
+const logEnd=logGroup.indexOf('}var a0_0x795e6b=null;');
+if(logEnd<0)throw Error('Unsupported original addCombatLog separation');
+const exactAddCombatLog=logGroup.slice(0,logEnd+1);
 const code=[
   'var i=0,i2=0;',
   getFn('renderNumber'),
-  getFn('addCombatLog'),
+  exactAddCombatLog,
   getFn('a0_0x2eac57'),
   getFn('a0_0x245104'),
   'return function executeOriginalCore(){'+globalWrites+'};'
