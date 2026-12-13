@@ -190,6 +190,43 @@ if (process.env.CACHE_PRESTIGE === '1') {
 if (process.env.PRESTIGE_CACHE_PROFILE === '1' && process.env.CACHE_PRESTIGE !== '1')
   throw Error('PRESTIGE_CACHE_PROFILE=1 requires CACHE_PRESTIGE=1');
 
+// Diagnostic-only wrapper: how often does a reset's requested-layer query
+// actually run the underlying Prestige evaluator, instead of hitting cache?
+let prestigeQueryProfileEnabled=process.env.PRESTIGE_QUERY_PROFILE === '1';
+if (prestigeQueryProfileEnabled) {
+  runGame(`var _prestigeQueryStats={
+      totalCalls:0,indexedCalls:0,indexedMisses:0,indexedHits:0,
+      fullCalls:0,fullMisses:0,
+      indexSum:0,maxIndex:-1,potentialUnusedHighRowsOnMiss:0
+    };
+    var _prestigeQueryUnwrapped=getAvailablePrestigePoints;
+    getAvailablePrestigePoints=function(...args){
+      const index=args[1];
+      const indexed=Number.isSafeInteger(index)&&index>=0;
+      const before=typeof _prestigeCache==='undefined'?null:_prestigeCache.misses;
+      _prestigeQueryStats.totalCalls++;
+      if(indexed){
+        _prestigeQueryStats.indexedCalls++;
+        _prestigeQueryStats.indexSum+=index;
+        _prestigeQueryStats.maxIndex=Math.max(_prestigeQueryStats.maxIndex,index);
+      }else _prestigeQueryStats.fullCalls++;
+      const result=_prestigeQueryUnwrapped.apply(this,args);
+      const missed=before===null||_prestigeCache.misses>before;
+      if(indexed){
+        if(missed){
+          _prestigeQueryStats.indexedMisses++;
+          // Upper-bound estimate only: actual unbounded getter may terminate
+          // earlier due to unlock thresholds and available point cutoffs.
+          const count=a0_0x4acd01.prestige?.length||0;
+          _prestigeQueryStats.potentialUnusedHighRowsOnMiss+=
+            Math.max(0,count-index-1);
+        }else _prestigeQueryStats.indexedHits++;
+      }else if(missed)_prestigeQueryStats.fullMisses++;
+      return result;
+    };`,context);
+}
+
+
 // Experimental cache for Ascension Points. Crucially, internal tickClock differs
 // from external virtualNow during offline catch-up (multiple game events per step).
 // The original query has observable side effects: a0_0xe80cf6 updates statistics,
@@ -537,6 +574,9 @@ const buyProfile = () => runGame(`
   })()
 `, context);
 const benchRecord = record => ({
+  ...(prestigeQueryProfileEnabled ? {
+    prestigeQueryProfile:runGame('({..._prestigeQueryStats})',context)
+  } : {}),
   ...(process.env.PRESTIGE_CACHE_PROFILE === '1' ? {
     prestigeCacheProfile: runGame('({hits:_prestigeCache.hits,misses:_prestigeCache.misses})',context)
   } : {}),
