@@ -634,7 +634,9 @@ if(process.env.RESET_SLICE_PATH){
     };
   }
   context.__resetSliceStart=(_mode,_upper,rows)=>
-    recorded<limit?collect(rows):null;
+    recorded<limit?Object.assign(collect(rows),{
+      upperFlagDefined:typeof rows[_upper]?.[16]!=='undefined'
+    }):null;
   context.__resetSliceFinish=(mode,upper,before,rows)=>{
     if(before===null||recorded>=limit)return;
     const after=collect(rows);
