@@ -389,3 +389,28 @@ test('auto-purchase instrumentation preserves complete save state', {
   assert.ok(candidate.buyProfile.layersWithPurchases >= 0);
   assert.ok(candidate.buyProfile.topLayers.length <= 12);
 });
+
+
+test('math representation profiling preserves complete save state', {
+  skip: !fixturesAvailable && 'requires local save.txt and game source files'
+}, () => {
+  const run = enabled => {
+    const result = spawnSync(process.execPath,[engine,gameDir,save,'0.1'], {
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',STEP:'1000',LITERALS:'1',
+        HOIST:'1',DENOM:'1',SCALE:'1',BONUS_REUSE:'1',
+        SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',
+        CACHE_ASCENSION:'1',CACHE_ASCENSION_FAST:'1',
+        FAST_MUL:'0',RENDER:'0',HASH:'1',MATH_PROFILE:enabled?'1':'0'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1);
+  };
+  const reference=run(false),candidate=run(true);
+  assert.equal(reference.stateSHA256,candidate.stateSHA256);
+  assert.ok(candidate.mathProfile.upgradeInverse.calls > 0);
+  assert.ok(candidate.mathProfile.upgradeCost.calls > 0);
+});
