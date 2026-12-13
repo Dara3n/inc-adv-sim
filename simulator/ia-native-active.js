@@ -358,6 +358,7 @@ if (process.env.BUY_WAVE_PROFILE === '1') {
   runGame(String.raw`
     var _wave={depth:0,roots:0,changedRoots:0,layerCountChanged:0,floorChanged:0,
       resetCalls:0,prestigeCalls:0,totalTouchedLayers:0,
+      contiguousRoots:0,prefixRoots:0,scatteredRoots:0,
       totalTouchedBalances:0,totalTouchedStats:0,maxTouchedLayers:0,
       layerHist:{'0':0,'1':0,'2-4':0,'5-9':0,'10-19':0,'20-49':0,'50+':0}};
     function _waveScalar(d){
@@ -389,17 +390,24 @@ if (process.env.BUY_WAVE_PROFILE === '1') {
           const after=_waveSnapshot();
           if(before.p.length!==after.p.length)_wave.layerCountChanged++;
           if(!_waveEq(before.floor,after.floor))_wave.floorChanged++;
-          let layers=0,bals=0,stats=0;
+          let layers=0,bals=0,stats=0,firstChanged=-1,lastChanged=-1;
+          const markChanged=j=>{layers++;if(firstChanged<0)firstChanged=j;lastChanged=j;};
           for(let j=0;j<Math.max(before.p.length,after.p.length);j++){
             const a=before.p[j],b=after.p[j];
-            if(!a||!b){if(a!==b){layers++;bals++;stats+=5;}continue;}
+            if(!a||!b){if(a!==b){markChanged(j);bals++;stats+=5;}continue;}
             let different=false;
             if(!_waveEq(a[0],b[0])){bals++;different=true;}
             for(let k=1;k<=5;k++)if(!_waveEq(a[k],b[k])){stats++;different=true;}
             if(!_waveEq(a[6],b[6])||!_waveEq(a[7],b[7]))different=true;
-            if(different)layers++;
+            if(different)markChanged(j);
           }
-          if(layers)_wave.changedRoots++;
+          if(layers){
+            _wave.changedRoots++;
+            if(layers===lastChanged-firstChanged+1){
+              _wave.contiguousRoots++;
+              if(firstChanged===0)_wave.prefixRoots++;
+            }else _wave.scatteredRoots++;
+          }
           _wave.totalTouchedLayers+=layers;
           _wave.totalTouchedBalances+=bals;
           _wave.totalTouchedStats+=stats;
