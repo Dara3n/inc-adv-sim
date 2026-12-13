@@ -14,10 +14,10 @@ const maxEvents = Number(process.env.TRACE_MAX || '10000');
 const mode = process.env.BUY_VARIANT || 'cost';
 const timeout = Number(process.env.TIMEOUT_MS || '180000');
 if (!(hours > 0) || !Number.isFinite(hours) || !Number.isInteger(maxEvents) ||
-    maxEvents < 1 || maxEvents > 1000000 || !['cost','full','reset','component'].includes(mode))
-  throw Error('Use HOURS > 0, TRACE_MAX between 1 and 1000000, BUY_VARIANT=cost|full|reset|component');
-const engineName = mode === 'component' ? 'gniller-component-cache-keys.js' : mode === 'reset' ? 'gniller-reset-seed-hoist.js' : mode === 'full' ? 'gniller-buyer-budget-keys.js' : 'gniller-buyer-cost-hoist.js';
-for(const file of ['gniller-buyer-memo.js', ...((mode==='reset'||mode==='component')?['gniller-buyer-budget-keys.js','gniller-reset-seed-hoist.js']:[]), engineName]){
+    maxEvents < 1 || maxEvents > 1000000 || !['cost','full','reset','component','primitivekeys'].includes(mode))
+  throw Error('Use HOURS > 0, TRACE_MAX between 1 and 1000000, BUY_VARIANT=cost|full|reset|component|primitivekeys');
+const engineName = mode === 'primitivekeys' ? 'gniller-primitive-cache-keys.js' : mode === 'component' ? 'gniller-component-cache-keys.js' : mode === 'reset' ? 'gniller-reset-seed-hoist.js' : mode === 'full' ? 'gniller-buyer-budget-keys.js' : 'gniller-buyer-cost-hoist.js';
+for(const file of ['gniller-buyer-memo.js', ...((mode==='reset'||mode==='component'||mode==='primitivekeys')?['gniller-buyer-budget-keys.js','gniller-reset-seed-hoist.js']:[]), engineName]){
   if(!fs.existsSync(path.join(gameDir,file)))
     throw Error('Missing generated source '+file+'. Run the complete transformation chain first.');
 }
@@ -30,11 +30,12 @@ function run(optimized, tracePath){
     CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',FAST_INVERSE:'0',
     FAST_COST_LAYER2:'0',NO_PANEL:'1',BUYER_MEMO:'1',
     BUY_COST_HOIST:optimized&&mode==='cost'?'1':'0',
-    BUY_BUDGET_HOIST:'0',TABLE_KEYS_ONCE:mode==='reset'||mode==='component'||(optimized&&mode==='full')?'1':'0',
-    RESET_SEED_HOIST:(optimized&&mode==='reset')||mode==='component'?'1':'0',
-    COMPONENT_CACHE_KEYS:optimized&&mode==='component'?'1':'0',
+    BUY_BUDGET_HOIST:'0',TABLE_KEYS_ONCE:['reset','component','primitivekeys'].includes(mode)||(optimized&&mode==='full')?'1':'0',
+    RESET_SEED_HOIST:(optimized&&mode==='reset')||mode==='component'||mode==='primitivekeys'?'1':'0',
+    COMPONENT_CACHE_KEYS:optimized&&['component','primitivekeys'].includes(mode)?'1':'0',
+    COMPONENT_CACHE_KEYS_PRIMITIVE:optimized&&mode==='primitivekeys'?'1':'0',
     BUY_PROFILE:'0',BUY_PROFILE_DISTRIBUTION:'0',BUY_WAVE_PROFILE:'0',
-    NO_STATS_PANEL:mode==='component'?'1':(process.env.NO_STATS_PANEL||'0'),
+    NO_STATS_PANEL:['component','primitivekeys'].includes(mode)?'1':(process.env.NO_STATS_PANEL||'0'),
     BUY_TRACE_PATH:tracePath,BUY_TRACE_MAX:String(maxEvents),BUY_TRACE_FULL:'1',
     HASH:'1'};
   const r=spawnSync(process.execPath,[engine,gameDir,save,String(hours)],{
