@@ -31,9 +31,13 @@ for(const name of chain)
 execute(process.execPath,[
   path.join(root,'tools/build-reset-slice-probe.js'),gameDir
 ],{});
+execute(process.execPath,[
+  path.join(root,'tools/build-upper-reward-probe.js'),gameDir
+],{});
 
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ia-reset-vertical-'));
 const trace=path.join(tmp,'reset-slices.jsonl');
+const upperTrace=path.join(tmp,'upper-rewards.jsonl');
 const engine=path.join(root,'simulator/ia-native-active.js');
 const flags={
   UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',LITERALS:'1',HOIST:'1',
@@ -57,7 +61,8 @@ function run(extra){
 let success=false;
 try{
   const reference=run({RESET_SLICE_PATH:''});
-  const probed=run({RESET_SLICE_PATH:trace,RESET_SLICE_MAX:String(limit)});
+  const probed=run({RESET_SLICE_PATH:trace,
+    UPPER_REWARD_PATH:upperTrace,RESET_SLICE_MAX:String(limit)});
   if(reference.some((hash,i)=>hash!==probed[i]))
     throw Error('RESET_PROBE_CHANGED_GAME_SAVE: '+JSON.stringify(
       reference.map((hash,i)=>({checkpoint:i,match:hash===probed[i]}))));
@@ -69,10 +74,14 @@ try{
     path.join(root,'tools/verify-reset-slices.js'),trace,gameDir
   ],{},180000);
   process.stdout.write(result);
+  const upperResult=execute(process.execPath,[
+    path.join(root,'tools/verify-upper-rewards.js'),upperTrace,gameDir
+  ],{},180000);
+  process.stdout.write(upperResult);
   success=true;
 }finally{
   if(process.env.KEEP_RESET_SLICES==='1'){
-    console.log('RESET_SLICE_PRIVATE_FILES',JSON.stringify({directory:tmp,
+    console.log('RESET_SLICE_PRIVATE_FILES',JSON.stringify({directory:tmp,resetTrace:trace,upperRewardTrace:upperTrace,
       note:'contains prestige state from the real save; do not commit'}));
   }else fs.rmSync(tmp,{recursive:true,force:true});
 }
