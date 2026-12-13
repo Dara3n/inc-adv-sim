@@ -470,6 +470,13 @@ if (process.env.NO_PANEL === '1') {
   // updates an unpersisted UI-throttling timestamp; game state is unaffected.
   runGame('a0_0x5e5080=()=>{};',context);
 }
+if (process.env.NO_STATS_PANEL === '1') {
+  if (process.env.UI !== '0')
+    throw new Error('NO_STATS_PANEL=1 requires UI=0 because the statistics panel will not update');
+  // Only UI DOM and its ephemeral throttling timestamp are written by this
+  // function in the validated game version. Save fields are unchanged.
+  runGame('a0_0x2e88f3=()=>{};',context);
+}
 battlefield.style.display = runGame("a0_0x50e7('0x149')", context);
 
 // Optional SHA-256 of the entire serialized save state (not only the displayed KPIs).
