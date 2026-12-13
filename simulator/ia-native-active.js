@@ -452,6 +452,37 @@ if (process.env.BUY_WAVE_PROFILE === '1') {
   `,context);
 }
 
+// Research-only: observe how much of the Prestige input stays unchanged
+// between calls that actually reach the original expensive calculation.
+// This intentionally does NOT cache or skip anything in the game engine.
+let prestigeInputProfiler = null;
+if (process.env.PRESTIGE_INPUT_PROFILE === '1') {
+  if (process.env.UI !== '0') throw Error('PRESTIGE_INPUT_PROFILE=1 requires UI=0');
+  const maxSamples = Number(process.env.PRESTIGE_INPUT_PROFILE_MAX ?? '20000');
+  const sampleEvery = Number(process.env.PRESTIGE_INPUT_PROFILE_EVERY ?? '1');
+  prestigeInputProfiler = require('./prestige-input-profiler')
+    .createPrestigeInputProfiler({maxSamples, sampleEvery});
+  context.__prestigeInputObserve = (state, args, modifiers) =>
+    prestigeInputProfiler.observe(state, args, modifiers);
+  // PROFILE THE UNDERLYING CALCULATION: when CACHE_PRESTIGE=1, wrapping
+  // _originalPrestige counts misses, not superficial calls served by cache.
+  const target = process.env.CACHE_PRESTIGE === '1'
+    ? '_originalPrestige' : 'getAvailablePrestigePoints';
+  runGame(`
+    var _prestigeInputRaw = ${target};
+    ${target} = function(...args) {
+      __prestigeInputObserve(a0_0x4acd01, args, [
+        typeof a0_0x4f0515 === 'undefined' ? null : a0_0x4f0515,
+        typeof a0_0xf14d60 === 'undefined' ? null : a0_0xf14d60,
+        typeof a0_0x1ffbfd === 'undefined' ? null : a0_0x1ffbfd,
+        typeof a0_0x1f7a9e === 'undefined' ? null : a0_0x1f7a9e,
+        typeof a0_0x4bb2e4 === 'undefined' ? null : a0_0x4bb2e4
+      ]);
+      return _prestigeInputRaw.apply(this, args);
+    };
+  `, context);
+}
+
 const snapshot = () => runGame(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
@@ -525,6 +556,7 @@ const buyProfile = () => runGame(`
   })()
 `, context);
 const benchRecord = record => ({
+  ...(prestigeInputProfiler ? {prestigeInputProfile: prestigeInputProfiler.summary()} : {}),
   ...record,
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
