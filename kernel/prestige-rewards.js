@@ -79,7 +79,7 @@ function computeAvailablePrestigePoints(columns, context) {
   }
 
   let progress=level.cmp(100)<=0 ? level :
-    level.dividedBy(context.gdbg?new Decimal(10):new Decimal(100))
+    level.dividedBy(context.gdbgDefined?new Decimal(10):new Decimal(100))
       .pow(1.45).times(100).floor();
 
   let current=zero;
