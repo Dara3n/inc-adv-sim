@@ -135,9 +135,11 @@ function fixture(testIndex){
     name:'OldEnemy',level:randomD(),damage:randomD(),
     maxHealth:randomD(),currentHealth:randomD()
   }));
+  let highestFloor=randomD();
+  if(highestFloor.cmp(1)<0)highestFloor=new Decimal(1);
   return {
     floor:randomD(),level:randomD(),
-    highestFloor:randomD(),highestAscensionLevel:randomD(),
+    highestFloor,highestAscensionLevel:randomD(),
     currentExperience:randomD(),experience:randomD(),
     heroAmountMultiplier:randomD(),
     heroes,prestige,options,combatLog,trials,ascension,enemies,
@@ -157,7 +159,8 @@ const checked={
     'a0_0x245104','addCombatLog','renderNumber'],
   fullGameEngine:false,
   savedCoreExact:true,
-  includesOriginalRespawnWork:'enemy generation and turn resets'
+  includesOriginalRespawnWork:'enemy generation and turn resets',
+  fixtureInvariant:'highestFloor >= 1; other-floor unlock side effects not modeled'
 };
 for(let i=0;i<800;i++){
   const initial=fixture(i);
