@@ -75,6 +75,26 @@ class PrestigeColumns {
     this.wire[id] = JSON.parse(JSON.stringify(value));
   }
 
+  // Standalone upper reward for split auto prestige: the original branch
+  // has a single Decimal.plus(reward) followed by a timestamp write.
+  // Use captured binary64 reward fields; no text-to-Decimal conversion.
+  awardUpper(upper,reward,timestamp) {
+    this.index(upper,0);
+    if (!reward || !['sign','layer','mag'].every(
+      key => typeof reward[key] === 'number'))
+      throw new TypeError('Expected exact Decimal reward components');
+    if (typeof timestamp !== 'number')
+      throw new TypeError('Expected original upper-row timestamp');
+    const points = new this.Decimal(0);
+    points.sign = reward.sign;
+    points.layer = reward.layer;
+    points.mag = reward.mag;
+    const updated = this.decimal(upper,0).plus(points);
+    this.setDecimal(upper,0,updated);
+    this.tail[upper][18-6]=timestamp;
+    return {upper,mode:'auto',applied:true};
+  }
+
   row(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.length)
       throw new RangeError('Invalid row');
@@ -159,4 +179,35 @@ function checkResetSlice(record, Decimal) {
   }
   return {ok:true,transition};
 }
-module.exports={PrestigeColumns,checkResetSlice};
+function checkUpperRewardSlice(record, Decimal) {
+  if (!record || record.mode !== 'auto' ||
+      !record.before || !record.after ||
+      !Array.isArray(record.before.rows) ||
+      !Array.isArray(record.after.rows) ||
+      !Array.isArray(record.before.components) ||
+      !Array.isArray(record.after.components))
+    throw new TypeError('Invalid upper reward record');
+  const columns = new PrestigeColumns(
+    record.before.rows,Decimal,record.before.components);
+  const transition=columns.awardUpper(
+    record.upper,record.reward,record.timestamp);
+  const computed=columns.rows(),expected=record.after.rows;
+  if(computed.length!==expected.length)
+    return {ok:false,reason:'upper reward layer count changed',transition};
+  for(let i=0;i<computed.length;i++){
+    if(JSON.stringify(computed[i])!==JSON.stringify(expected[i]))
+      return {ok:false,reason:'serialized upper reward row mismatch',
+        row:i,transition};
+    for(let j=0;j<6;j++){
+      const id=columns.index(i,j),actual=record.after.components[i]?.[j];
+      if(!actual||
+          !Object.is(columns.sign[id],actual.sign)||
+          !Object.is(columns.layer[id],actual.layer)||
+          !Object.is(columns.mag[id],actual.mag))
+        return {ok:false,reason:'upper reward Decimal component mismatch',
+          row:i,slot:j,transition};
+    }
+  }
+  return {ok:true,transition};
+}
+module.exports={PrestigeColumns,checkResetSlice,checkUpperRewardSlice};
