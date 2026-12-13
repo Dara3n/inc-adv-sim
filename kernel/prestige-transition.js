@@ -76,6 +76,8 @@ function attemptManualNewLayer(columns,context) {
   if(rewards[upper]===undefined)
     return {created:false,upper,availableRewards:rewards.length};
   if(context.gameState!==undefined){
+    if(context.options!==context.gameState.options)
+      throw new TypeError('Manual unlock options must alias saved gameState options');
     if(!context.gameState||context.gameState.tickClock!==context.now||
        !context.runtime||
        !Number.isInteger(context.runtime.globalI))
