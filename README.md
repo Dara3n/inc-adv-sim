@@ -382,3 +382,36 @@ HOURS=6 REPEATS=2 node tools/compare-fast-mul.js | tee benchmark-fast-mul-6h.log
 ```
 
 Deja `FAST_MUL=0` (valor predeterminado) para usar la biblioteca original. Usa `FAST_MUL=1` solo cuando el transformador haya generado el archivo y la comprobación de hashes coincida; no afecta al `STEP=1000`.
+
+
+## Optimización algorítmica headless: eliminar progreso visual de Prestige (SKIP_PRESTIGE_UI=1)
+
+La función `getAvailablePrestigePoints` calcula en cada iteración datos de presentación como porcentaje de progreso, progreso hacia la siguiente capa y texto de estado, incluso cuando `UI=0`. La actualización visual está mezclada con una llamada a `getAvailableAscensionPoints` que **sí tiene efectos mecánicos y estadísticos**. `tools/remove-prestige-ui.js` separa ambas responsabilidades: omite cálculos solo visuales y **conserva la llamada a ascensión**.
+
+El motor generado `gniller-no-prestige-ui.js` parte de `gniller-reuse-bonus.js` y solo toma el atajo cuando ya existe un array de Prestige Layers; de lo contrario utiliza el código original. Además, el simulador rechaza `SKIP_PRESTIGE_UI=1` si `UI` no es exactamente `0`.
+
+Resultados de desarrollo desde la partida de referencia: comparaciones alternas de 1 hora con mediana de **3,124 s → 2,650 s** (mejora ~15 %, tres ejecuciones por variante). En una pareja de 6 horas: ~14,01 s → ~12,73 s (~9 %). Durante una pareja de 3 horas el ruido de CPU impidió confirmar mejora, por lo que las cifras deben verificarse en el hardware final. **Los hashes completos coincidieron en todos los ensayos realizados.** El estado fuera de la partida serializada sigue siendo un límite de la comprobación.
+
+Todos los comandos para comparar en tu equipo:
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node --test tests/smoke.test.js
+
+# FAST_MUL=0 intencionadamente: en tu equipo fue más lento.
+HOURS=6 REPEATS=2 node tools/compare-prestige-ui.js | tee benchmark-prestige-ui.log
+```
+
+La comparación exige coincidencia del `stateSHA256` completo con `RENDER=0` en ambos motores. `SKIP_PRESTIGE_UI=1` queda desactivado por defecto.
+
+### ¿Se puede saltar tiempo entre eventos?
+
+Una instrumentación local de la partida de referencia con `STEP=1000` mostró, en 21.600 pasos de seis horas, cambios en las mejoras de las capas en **15.617 pasos**; la longitud máxima de un intervalo observado sin cambios fue de **5 segundos**. El número de capas cambió en 14.749 pasos. Son muestras de los estados **al final de cada paso**, no un historial completo de todos los acontecimientos internos; por ello no pueden demostrar que un salto de cinco segundos sea seguro. Esto apunta a que un avance temporal por bloques necesitaría predecir compras y reinicios, no simplemente aprovechar períodos largos de estado constante.
+
+La alternativa de alto potencial es estudiar la propagación entre capas como una **recurrencia triangular por evento**, manteniendo exacto el procesamiento de compras y reinicios. Solo después tendría sentido intentar resolver bloques de eventos matemáticamente.
