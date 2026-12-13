@@ -111,3 +111,25 @@ HOURS=0.5 TRACE_MAX=10000 BUY_VARIANT=reset \
 The six-hour benchmark compares full save hashes at
 0h, 0.5h, 1h, 3h and 6h. The buyer-wave trace is diagnostic and
 significantly slower than normal gameplay simulation.
+
+
+## Extended twelve-hour equivalence check
+
+Two more alternating A/B pairs were run from the same reference
+local fixture for **12 simulated hours**:
+
+| Run | Reference | Reset-seed hoist | Both state hashes |
+| --- | ---: | ---: | --- |
+| First pair | 38.366 s | 40.284 s | identical |
+| Second pair | 47.039 s | 38.353 s | identical |
+| Median of these two | 42.703 s | 39.319 s | identical |
+
+The optimized version was slower in the first pair and faster in the
+second. The 7.9% difference between medians is **noisy and not a
+confidence interval**. The strong result is that every twelve-hour
+final state hash agreed exactly, extending the checked simulation window
+past multiple automatic ascensions.
+
+An exhaustive universal equivalence proof would additionally require
+auditing all other code that might modify a purchased-stat Decimal
+in place and testing states with different reset perks.
