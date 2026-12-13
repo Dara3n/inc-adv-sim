@@ -51,7 +51,13 @@ Object.assign(context, {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const gameFilename = process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+if (process.env.BUY_PROFILE === '1' && process.env.EVENT_PROFILE === '1') {
+  throw new Error('BUY_PROFILE and EVENT_PROFILE are independent diagnostic source modes');
+}
+if (process.env.BUY_PROFILE === '1' && process.env.UI !== '0') {
+  throw new Error('BUY_PROFILE=1 requires UI=0');
+}
 if (process.env.EVENT_PROFILE === '1' && process.env.UI !== '0') {
   throw new Error('EVENT_PROFILE=1 requires UI=0');
 }
@@ -255,11 +261,29 @@ const eventProfile = () => vm.runInContext(`
     };
   })()
 `, context);
+const buyProfile = () => vm.runInContext(`
+  (() => {
+    const p = _buyProbe, entries = [];
+    for (let i=0;i<p.byLayer.length;i++) if (p.byLayer[i])
+      entries.push([i+1,p.byLayer[i]]);
+    entries.sort((a,b)=>b[1]-a[1]);
+    return {
+      autoCalls:p.autoCalls,
+      unlockAttempts:p.unlockAttempts,
+      singleBuys:p.singleBuys,
+      splitBuys:p.splitBuys,
+      totalBuys:p.singleBuys+p.splitBuys,
+      topLayers:entries.slice(0,12),
+      layersWithPurchases:entries.length
+    };
+  })()
+`, context);
 const benchRecord = record => ({
   ...record,
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
-  ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {})
+  ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {}),
+  ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
