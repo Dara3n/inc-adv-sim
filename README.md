@@ -910,3 +910,46 @@ HOURS=6 REPEATS=3 node tools/compare-no-stats-panel.js \
 ```
 
 [Audit, local measurements and limitations](docs/headless-stats-panel.md).
+
+
+## Decide which optional optimizations actually help on your CPU
+
+`tools/compare-headless-candidates.js` runs an alternating **four-way
+A/B comparison**, with each variant in a fresh Node process, the same
+6-hour simulation and the same exact, trusted game source:
+
+| Case | `NO_STATS_PANEL` | `MULTIBUY_OLD_COST` |
+| --- | ---: | ---: |
+| `reference` | 0 | 0 |
+| `no-stats-panel` | 1 | 0 |
+| `multibuy-cost-reuse` | 0 | 1 |
+| `combined` | 1 | 1 |
+
+All established source transformations, Prestige/Ascension caches and
+`STEP=1000` remain enabled. The script selects `DIRECT_CONTEXT=1`
+by default (use `DIRECT_CONTEXT=0` to test without main-global
+execution). It **rejects any full-save SHA-256 difference** at
+0, 0.5, 1, 3 or 6 simulated hours. The order reverses in each
+repetition to reduce JIT/thermal/order biases.
+
+The stats-panel shortcut preserved six-hour hashes in a local
+decoded-source trial but was **2.4% slower** in that A/B pair,
+despite shorter-window improvements; it must not be assumed to
+accelerate the fully optimized direct-context engine. Likewise, the
+multibuy old-cost reuse is an exactness candidate but does not yet
+have a reproduced six-hour performance gain in the user's setup.
+
+After generating all source variants through
+`reuse-multibuy-old-cost.js`:
+
+```bash
+node --test tests/smoke.test.js
+
+HOURS=6 REPEATS=2 node tools/compare-headless-candidates.js \
+  | tee benchmark-headless-candidates.log
+```
+
+**Only enable a candidate by default if its measured median is
+meaningfully and reproducibly below reference.** No twelve-hour
+tests are necessary at this stage; the user has asked to limit
+longest normal A/B windows to six simulated hours.
