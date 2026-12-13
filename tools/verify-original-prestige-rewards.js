@@ -141,7 +141,7 @@ function referenceAutoTransition(rows,upper,context,rewards){
   const applied=runOriginalAuto(game,()=>rewards,one,zero,
     noop,noop,()=>context.now,cost,
     noop,noop,noop,noop,noop,noop,noop,upper);
-  return {applied,rows:game.prestige};
+  return {applied,rows:game.prestige,level:game.level};
 }
 function assertPrestigeRowsExact(reference,columns,fixtureIndex,layer){
   const actual=columns.rows();
@@ -286,12 +286,77 @@ for(let i=0;i<320;i++){
     }
   }
 }
+// Stateful sequence differential: keep the compact columns alive across
+// multiple events. Do NOT re-import each intermediate reference result.
+// The independent driver only advances time, selects an upper layer, and
+// applies the documented base-level reset after a successful prestige.
+// No game function is called by the candidate during these transitions.
+let statefulSequences=0,statefulEvents=0,statefulApplied=0;
+let statefulRowsCompared=0,statefulZeroTransfers=0;
+for(let sequence=0;sequence<40;sequence++){
+  const initial=fixture(500+sequence);
+  if(initial.rows.length===0)continue;
+  const referenceRows=clonePrestigeRows(initial.rows);
+  const componentRows=initial.rows.map(row=>
+    Array.from({length:6},(_,j)=>numeric(row[j])));
+  const columns=new PrestigeColumns(initial.rows,Decimal,componentRows);
+  const referenceState={...initial,rows:referenceRows,
+    options:[0,sequence%4===0?0:1],
+    level:new Decimal(initial.level),
+    now:initial.now};
+  const candidateState={...initial,rows:undefined,
+    options:[...referenceState.options],
+    level:new Decimal(initial.level),
+    now:initial.now};
+  for(let event=0;event<12;event++){
+    const layer=Math.floor(rand()*columns.length);
+    referenceState.now+=2;
+    candidateState.now+=2;
+    const gain=referenceGetter(referenceState);
+    const ref=referenceAutoTransition(referenceRows,layer,
+      referenceState,gain);
+    const candidate=attemptSplitAutoPrestige(columns,layer,{
+      ...candidateState,
+      upperFlagDefined:typeof columns.tail[layer][16-6]!=='undefined'
+    });
+    if(!!ref.applied!==candidate.applied)
+      throw Error('STATEFUL_ELIGIBILITY_MISMATCH '+JSON.stringify({
+        sequence,event,layer,reference:ref.applied,
+        candidate:candidate.applied
+      }));
+    assertPrestigeRowsExact(referenceRows,columns,
+      500+sequence,event*1000+layer);
+    statefulEvents++;
+    statefulRowsCompared+=columns.length;
+    if(candidate.applied){
+      statefulApplied++;
+      if(candidate.lowerRowsReset>0&&!candidate.transfers)
+        statefulZeroTransfers++;
+      // The reference function has already set game.level to Decimal(1).
+      // This is the explicitly modeled outside-Prestige bookkeeping.
+      candidateState.level=new Decimal(1);
+    }
+    referenceState.level=new Decimal(ref.level);
+    if(!Object.is(referenceState.level.sign,candidateState.level.sign)||
+       !Object.is(referenceState.level.layer,candidateState.level.layer)||
+       !Object.is(referenceState.level.mag,candidateState.level.mag))
+      throw Error('STATEFUL_LEVEL_MISMATCH '+JSON.stringify({
+        sequence,event,layer,reference:referenceState.level.toString(),
+        candidate:candidateState.level.toString()
+      }));
+  }
+  statefulSequences++;
+}
+if(statefulApplied===0)throw Error('No positive stateful Prestige events');
+
 console.log('ORIGINAL_PRESTIGE_REWARD_PASS',JSON.stringify({
   scenarios:320,decimalComponentsExact:true,wireExact:true,
   comparedRewards:comparisons,withAscension,noAscension,
   withCooldown,maxComputedRows,eligibleAuto,
   entirePrestigeTransitions,appliedTransitions,transitionRowsChecked,
   transferTransitions,zeroTransferTransitions,
+  statefulSequences,statefulEvents,statefulApplied,
+  statefulRowsCompared,statefulZeroTransfers,
   source:'actual gniller-literals.js getAvailablePrestigePoints',
   independentKernel:'kernel/prestige-rewards.js',
   note:'Numeric return values, not getter incidental UI/armory effects; exact game Decimal backend'
