@@ -56,4 +56,5 @@ jobs:
           node --check incremental-adventures/gniller-reset-seed-hoist.js
           node --check incremental-adventures/gniller-reset-slice-probe.js
           node --test tests/soa-reset-slice.test.js
+          node tools/verify-original-reset-loops.js incremental-adventures
           echo "PUBLIC_SOURCE_TRANSFORM_PASS"
