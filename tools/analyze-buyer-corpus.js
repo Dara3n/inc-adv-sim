@@ -21,6 +21,7 @@ async function main(){
     layerCountIncreased:0,layerCountDecreased:0,
     changedBalances:0,changedStats:0,changedMetadata:0,
     floorChanged:0,changedRowCount:0,maxChangedRows:0,
+    contiguousChangedWaves:0,prefixChangedWaves:0,noncontiguousChangedWaves:0,
     touchedLayerBuckets:buckets,firstEvent:null,lastEvent:null};
   let previous=null;
   for await (const line of input){
@@ -54,11 +55,12 @@ async function main(){
     }
     if(!eq(event.beforeState.floor,event.state.floor))result.floorChanged++;
 
-    let touched=0;
+    let touched=0,firstChanged=-1,lastChanged=-1;
+    const markChanged=i=>{touched++;if(firstChanged<0)firstChanged=i;lastChanged=i;};
     for(let i=0;i<Math.max(oldRows.length,newRows.length);i++){
       const a=oldRows[i],b=newRows[i];
       if(!a||!b){
-        if(!eq(a,b))touched++;
+        if(!eq(a,b))markChanged(i);
         continue;
       }
       let changed=false;
@@ -71,7 +73,13 @@ async function main(){
       for(let j=6;j<Math.max(a.length,b.length);j++){
         if(!eq(a[j],b[j])){result.changedMetadata++;changed=true;}
       }
-      if(changed)touched++;
+      if(changed)markChanged(i);
+    }
+    if(touched>0){
+      if(touched===lastChanged-firstChanged+1){
+        result.contiguousChangedWaves++;
+        if(firstChanged===0)result.prefixChangedWaves++;
+      }else result.noncontiguousChangedWaves++;
     }
     buckets[bin(touched)]++;
     result.changedRowCount+=touched;
