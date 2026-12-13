@@ -46,3 +46,6 @@ gniller-buyer-cost-hoist.js
 # Generated buyer and prestige-table optimization variants
 gniller-buyer-budget-hoist.js
 gniller-buyer-budget-keys.js
+
+# Generated from local licensed game source for reset-seed experiments
+gniller-reset-seed-hoist.js
