@@ -14,4 +14,6 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - name: Syntax and smoke tests
-        run: node --test tests/smoke.test.js
+        run: |
+          node --test tests/smoke.test.js
+          node --test tests/soa-reset-slice.test.js
