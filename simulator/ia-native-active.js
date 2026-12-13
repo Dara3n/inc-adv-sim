@@ -522,8 +522,11 @@ if (process.env.BUY_TRACE_PATH) {
     throw new Error('BUY_TRACE_MAX must be an integer in [1,1000000]');
   const fd = fs.openSync(path.resolve(process.env.BUY_TRACE_PATH), 'w');
   const full = process.env.BUY_TRACE_FULL === '1';
+  const beforeEnabled = process.env.BUY_TRACE_BEFORE === '1';
+  if (beforeEnabled && !full)
+    throw new Error('BUY_TRACE_BEFORE=1 requires BUY_TRACE_FULL=1');
   let written = 0;
-  context.__buyerTraceEmit = (virtualTime, clock, argsText, stateText) => {
+  context.__buyerTraceEmit = (virtualTime, clock, argsText, stateText, beforeText) => {
     written++;
     const record = {
       event: written,
@@ -533,6 +536,10 @@ if (process.env.BUY_TRACE_PATH) {
       sha256: hashText(stateText)
     };
     if (full) record.state = JSON.parse(stateText);
+    if (beforeEnabled && beforeText) {
+      record.beforeSHA256 = hashText(beforeText);
+      record.beforeState = JSON.parse(beforeText);
+    }
     fs.writeSync(fd, JSON.stringify(record) + '\n');
   };
   const script = String.raw`
@@ -540,16 +547,19 @@ if (process.env.BUY_TRACE_PATH) {
     var _originalBuyerForTrace = a0_0x1ee8cf;
     a0_0x1ee8cf = function(...args) {
       const root = _buyerTraceDepth++ === 0;
+      const traceThis = root && _buyerTraceRoots < __TRACE_LIMIT__;
+      const before = traceThis && __TRACE_BEFORE__
+        ? JSON.stringify(a0_0x4acd01) : null;
       try { return _originalBuyerForTrace.apply(this, args); }
       finally {
         _buyerTraceDepth--;
         if (root && ++_buyerTraceRoots <= __TRACE_LIMIT__) {
           __buyerTraceEmit(virtualNow, a0_0x4acd01.tickClock,
-            JSON.stringify(args), JSON.stringify(a0_0x4acd01));
+            JSON.stringify(args), JSON.stringify(a0_0x4acd01),before);
         }
       }
     };
-  `.replace('__TRACE_LIMIT__', String(limit));
+  `.replaceAll('__TRACE_LIMIT__', String(limit)).replace('__TRACE_BEFORE__', beforeEnabled?'true':'false');
   runGame(script, context);
   buyerTrace = {close() { fs.closeSync(fd); }, get written() { return written; }};
 }
