@@ -56,7 +56,7 @@ test('predecoded game engine matches original state', {skip: !fixturesAvailable 
 
 
 test('developer tools parse as valid JavaScript', () => {
-  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'fast-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
+  for (const file of ['predecode.js', 'profile-report.js', 'compare-decimal.js', 'hoist-prestige.js', 'compare-cache.js', 'diff-state.js', 'prestige-denominators.js', 'prestige-scales.js', 'prestige-bonus-reuse.js', 'fast-decimal-mul.js', 'check-decimal-mul.js', 'compare-fast-mul.js', 'compare-next.js', 'compare-trajectories.js']) {
     const script = path.join(base, 'tools', file);
     const result = spawnSync(process.execPath, ['--check', script], {encoding: 'utf8'});
     assert.equal(result.status, 0, file+': '+result.stderr);
@@ -274,6 +274,10 @@ test('Decimal fast multiplication preserves complete save state', {
     path.join(base,'tools','fast-decimal-mul.js'),gameDir
   ],{cwd:base,encoding:'utf8',timeout:30000});
   assert.equal(built.status,0,built.stderr||built.stdout);
+  const differential = spawnSync(process.execPath,[path.join(base,'tools','check-decimal-mul.js'),gameDir],{
+    cwd:base,encoding:'utf8',timeout:30000
+  });
+  assert.equal(differential.status,0,differential.stderr||differential.stdout);
   const run = fast => {
     const result = spawnSync(process.execPath,[engine,gameDir,save,'0.5'],{
       cwd:base,encoding:'utf8',timeout:120000,
