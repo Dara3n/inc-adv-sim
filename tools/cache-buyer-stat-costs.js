@@ -30,7 +30,7 @@ try{
   // Snapshot numeric components to survive in-place Decimal mutation.
   const helper=[
     'var _buyerStatCostMap = new WeakMap();',
-    'var _buyerStatCostCounters = {calls:0,hits:0,misses:0,fallbacks:0};',
+    'var _buyerStatCostCounters = {calls:0,hits:0,misses:0,fallbacks:0,cheap:0};',
     'function _buyerStatCost(row,index){',
     '  _buyerStatCostCounters.calls++;',
     '  const value=row[index], exp=prestigePointsToStatsExponent, zero=a0_0x4dab4d;',
@@ -39,6 +39,11 @@ try{
     '  if(!Array.isArray(row)||!Number.isInteger(index)||',
     '      !valid(value)||!valid(exp)||!valid(zero)){',
     '    _buyerStatCostCounters.fallbacks++;',
+    '    return getPrestigePointsFromStatUpgrades(value);',
+    '  }',
+    '  // Small/zero costs are cheaper to recompute than to look up in a map.',
+    '  if(value.sign<=0||value.layer===0){',
+    '    _buyerStatCostCounters.cheap++;',
     '    return getPrestigePointsFromStatUpgrades(value);',
     '  }',
     '  const slots=_buyerStatCostMap.get(row);',
