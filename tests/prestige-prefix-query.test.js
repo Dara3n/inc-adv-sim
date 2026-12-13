@@ -63,7 +63,7 @@ test('default full getter is not prefix-limited',()=>{
   assert.equal(f().length,8);
 });
 test('guard rejects changes to getter/side-effect expression',()=>{
-  const modified=build(source.replace('getAvailableAscensionPoints();','getAvailableAscensionPoints(123);'));
+  const modified=build(source.replaceAll('getAvailableAscensionPoints();','getAvailableAscensionPoints(123);'));
   assert.notEqual(modified.status,0);
   assert.equal(modified.code,null);
 });
