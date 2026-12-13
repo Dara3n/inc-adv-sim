@@ -613,3 +613,34 @@ test('buyer budget and per-layer table-key hoists preserve complete state', {
   assert.equal(run('budget'),expected);
   assert.equal(run('keys'),expected);
 });
+
+
+test('buyer wave profiler captures layer mutations without changing save state', {
+  skip: !fixturesAvailable && 'requires local save.txt and game source files'
+}, () => {
+  const run = enabled => {
+    const result=spawnSync(process.execPath,[engine,gameDir,save,'0.1'],{
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
+        LITERALS:'1',HOIST:'0',DENOM:'0',SCALE:'0',BONUS_REUSE:'0',
+        SKIP_PRESTIGE_UI:'0',CACHE_PRESTIGE:'0',CACHE_ASCENSION:'0',
+        CACHE_ASCENSION_FAST:'0',FAST_MUL:'0',FAST_INVERSE:'0',
+        NO_PANEL:'0',BUYER_MEMO:'0',BUY_COST_HOIST:'0',
+        BUY_BUDGET_HOIST:'0',TABLE_KEYS_ONCE:'0',FAST_COST_LAYER2:'0',
+        BUY_PROFILE:'0',BUY_PROFILE_DISTRIBUTION:'0',
+        BUY_WAVE_PROFILE:enabled?'1':'0',HASH:'1'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1);
+  };
+  const reference=run(false),candidate=run(true);
+  assert.equal(reference.stateSHA256,candidate.stateSHA256);
+  const wave=candidate.buyerWaveProfile;
+  assert.ok(wave.roots>0);
+  assert.equal(wave.roots,Object.values(wave.layerHist).reduce((a,b)=>a+b,0));
+  assert.ok(wave.changedRoots<=wave.roots);
+  assert.ok(wave.maxTouchedLayers>=0);
+});
