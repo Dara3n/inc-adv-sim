@@ -58,9 +58,14 @@ complete serialized save SHA-256 through 0.1, 0.5 and 2 simulated
 hours in the local decoded-source experiment. At two hours,
 both returned SHA-256
 `1b52b26c339cd6c9921c3142891024919dca9a245b823f9ffbfd528328dca502`.
-Those scratch tests do not represent the exact full optimized
-runtime or the user's hardware. The optimization has **no
-demonstrated six-hour speedup yet**.
+An additional **six-hour** local A/B pair on the same decoded
+game fixture reproduced the identical **complete** save SHA-256
+`7e988f262ab57a1643696ca69f985731fbfd67e0f919e76791414e98fdb69d7b`.
+The corresponding wall times were **33.407 s** for the scratch
+reference and **31.459 s** for the transformed scratch engine.
+This is one comparison only, not a median, and not the fully
+optimized production simulator. The additional benefit on the
+user's hardware remains **unconfirmed**.
 
 An alternative experiment replacing five purchased-stat zero writes
 with a native `Array.fill` had equal gameplay results in short
