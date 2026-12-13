@@ -220,6 +220,39 @@ if (process.env.CACHE_ASCENSION_FAST === '1') {
   `, context);
 }
 
+// Optional representation histogram for expensive Prestige stat formulas.
+// Diagnostic only: wrappers add overhead and must not be used for speed tests.
+if (process.env.MATH_PROFILE === '1') {
+  vm.runInContext(String.raw`
+    var _mathProbe = {
+      upgradeInverse:{calls:0,layers:{},bins:{}},
+      upgradeCost:{calls:0,layers:{},bins:{}}
+    };
+    function _mathProbeAdd(bucket,d) {
+      bucket.calls++;
+      const layer=String(d?.layer ?? 'unknown');
+      bucket.layers[layer]=(bucket.layers[layer]||0)+1;
+      const exponent=d?.layer===0?Math.log10(Math.abs(d.mag)) : d?.mag;
+      const bin=!Number.isFinite(exponent)?'nonfinite' :
+        exponent<0?'under 1':exponent<3?'under 1e3':
+        exponent<6?'1e3..1e6':exponent<12?'1e6..1e12':
+        exponent<20?'1e12..1e20':exponent<50?'1e20..1e50':
+        exponent<100?'1e50..1e100':exponent<300?'1e100..1e300':'1e300+';
+      bucket.bins[bin]=(bucket.bins[bin]||0)+1;
+    }
+    var _originalUpgradeInverse=getStatUpgradesFromPrestigePoints;
+    getStatUpgradesFromPrestigePoints=function(d){
+      _mathProbeAdd(_mathProbe.upgradeInverse,d);
+      return _originalUpgradeInverse(d);
+    };
+    var _originalUpgradeCost=getPrestigePointsFromStatUpgrades;
+    getPrestigePointsFromStatUpgrades=function(d){
+      _mathProbeAdd(_mathProbe.upgradeCost,d);
+      return _originalUpgradeCost(d);
+    };
+  `,context);
+}
+
 const snapshot = () => vm.runInContext(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
@@ -283,7 +316,8 @@ const benchRecord = record => ({
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
   ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {}),
-  ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {})
+  ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {}),
+  ...(process.env.MATH_PROFILE === '1' ? {mathProfile: vm.runInContext('JSON.parse(JSON.stringify(_mathProbe))',context)} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
