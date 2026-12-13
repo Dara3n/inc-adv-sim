@@ -310,6 +310,23 @@ if (process.env.MATH_PROFILE === '1') {
   `,context);
 }
 
+// Diagnostic: count multibuy policy frequencies and Decimal layer shapes.
+// Strictly read-only with respect to the serialized game state.
+if (process.env.MULTIBUY_PROFILE === '1') {
+  runGame(String.raw`
+    var _multiProbe={calls:0,modes:{},layers:{}};
+    var _originalMultibuyForProfile=getMultiBuyTarget;
+    getMultiBuyTarget=function(value,mode,...other){
+      _multiProbe.calls++;
+      const key=String(mode);
+      _multiProbe.modes[key]=(_multiProbe.modes[key]||0)+1;
+      const layer=String(value?.layer);
+      _multiProbe.layers[layer]=(_multiProbe.layers[layer]||0)+1;
+      return _originalMultibuyForProfile.apply(this,arguments);
+    };
+  `,context);
+}
+
 // Diagnostic: classify whole auto-buyer invocations by the number of
 // persisted-stat assignments made by the invocation (including recursion).
 // The wrapper changes no game-save fields; it does add significant overhead.
@@ -508,7 +525,8 @@ const benchRecord = record => ({
   ...(process.env.BUY_PROFILE === '1' ? {buyProfile: buyProfile()} : {}),
   ...(process.env.MATH_PROFILE === '1' ? {mathProfile: runGame('JSON.parse(JSON.stringify(_mathProbe))',context)} : {}),
   ...(process.env.BUY_PROFILE_DISTRIBUTION === '1' ? {buyerDistribution: runGame('JSON.parse(JSON.stringify(_buyerDistribution))',context)} : {}),
-  ...(process.env.BUY_WAVE_PROFILE === '1' ? {buyerWaveProfile: runGame('JSON.parse(JSON.stringify(_wave))',context)} : {})
+  ...(process.env.BUY_WAVE_PROFILE === '1' ? {buyerWaveProfile: runGame('JSON.parse(JSON.stringify(_wave))',context)} : {}),
+  ...(process.env.MULTIBUY_PROFILE === '1' ? {multiBuyProfile: runGame('JSON.parse(JSON.stringify(_multiProbe))',context)} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
