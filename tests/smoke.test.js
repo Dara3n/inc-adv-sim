@@ -828,3 +828,27 @@ test('passing a previously computed old cost into multibuy preserves complete st
   };
   assert.equal(run(false),run(true));
 });
+
+
+test('multibuy mode profiling is hash-neutral and accounts for all calls', {
+  skip: !fixturesAvailable && 'requires local save.txt and game source files'
+}, () => {
+  const run = enabled => {
+    const result=spawnSync(process.execPath,[engine,gameDir,save,'0.1'],{
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',STEP:'1000',HASH:'1',
+        RENDER:'0',FAST_MUL:'0',MULTIBUY_PROFILE:enabled?'1':'0'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1);
+  };
+  const reference=run(false),candidate=run(true);
+  assert.equal(reference.stateSHA256,candidate.stateSHA256);
+  const profile=candidate.multiBuyProfile;
+  assert.ok(profile.calls>0);
+  assert.equal(profile.calls,Object.values(profile.modes).reduce((a,b)=>a+b,0));
+  assert.equal(profile.calls,Object.values(profile.layers).reduce((a,b)=>a+b,0));
+});
