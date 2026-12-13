@@ -767,3 +767,55 @@ LAYERS=128 WAVES=10000 node tools/reset-soa-prototype.js incremental-adventures
 ```
 
 [Research results and integration prerequisites](docs/reset-soa-prototype.md).
+
+
+## Buyer-wave prefix structure: six-hour discovery for ×10,000
+
+A six-hour diagnostic of the local reference save (`STEP=1000`,
+same exact-save hash as the baseline) observed **18,262 root auto-buyer
+invocations**. 15,729 changed at least one layer balance or purchased
+stat; **15,618 of these were contiguous intervals (99.29%)** and
+**15,297 were prefixes starting at layer zero (97.25%)**.
+
+This is strong evidence for an eventual **prefix-oriented, whole-wave
+transition kernel**. However, the measurements describe net changes at
+the end of a buyer call, not the order of its internal operations.
+
+The normal `BUY_WAVE_PROFILE=1` diagnostic now includes
+`contiguousRoots`, `prefixRoots` and `scatteredRoots`, along with
+its existing reset and affected-layer counters. The separate
+`tools/inspect-buyer-corpus.js` collects complete pre/post root-buyer
+save snapshots in a **temporary private file** and prints an aggregate
+summary; the trace is deleted automatically unless `KEEP_TRACE=1`.
+Avoid sharing or committing retained private traces.
+
+A synthetic **lazy segment-tree prefix-reset prototype** was also
+tested against eager typed-array writes. It reproduced identical
+numeric states at intermediate checkpoints but was **slower**, even
+with one point update per reset at 128 layers. Consequently, the
+promising next backend is a compact **eager structure-of-arrays whole-wave
+kernel**, not generic lazy range tags.
+
+[Detailed six-hour measurements, prototype results and limitations](docs/buyer-prefix-waves.md).
+
+After regenerating source files through `hoist-reset-seeds.js`, all
+commands can be run together:
+
+```bash
+node --test tests/smoke.test.js
+
+# Buyer-wave before/after corpus; only aggregated results are printed.
+HOURS=0.1 TRACE_MAX=1000 node tools/inspect-buyer-corpus.js
+
+# Tests whether lazy prefix resets outperform eager typed-array writes.
+LAYERS=128 WAVES=10000 TOUCHES=1,8,32,64 \
+  node tools/prefix-reset-prototype.js
+
+# Independent direct-vs-vm backend speed check on your CPU.
+# Full-save SHA256 at 0, 0.5, 1, 3 and 6 hours.
+HOURS=6 REPEATS=2 node tools/compare-context.js
+```
+
+For realistic throughput, use the normal six-hour benchmark without
+diagnostic tracing or CPU profiling. There is no need to run twelve-hour
+tests unless an intermediate or six-hour equivalence check fails.
