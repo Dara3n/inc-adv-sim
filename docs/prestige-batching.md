@@ -152,6 +152,8 @@ On the reference local save after **six hours** at `STEP=1000`:
 | Metric | Observation |
 | --- | ---: |
 | Passive-generation events | 873 |
+| Transitions changing number of layers | 203 of 872 |
+| Transitions with same layer count but different upgrade/modifier signature | 669 of 872 |
 | Maximum consecutive events with an unchanged sampled signature | 1 |
 | Runs of at least two unchanged signatures | 0 |
 
