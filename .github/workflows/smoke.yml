@@ -20,6 +20,8 @@ jobs:
           node --test tests/soa-upper-reward.test.js
           node --test tests/soa-prestige-transition.test.js
           node --test tests/soa-auto-global-reset.test.js
+          node --test tests/soa-manual-unlock-clock.test.js
+          node --check kernel/manual-unlock-clock.js
           node --check kernel/auto-global-reset.js
           node --check kernel/prestige-rewards.js
           node --check kernel/prestige-transition.js
