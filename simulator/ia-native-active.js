@@ -51,7 +51,11 @@ Object.assign(context, {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.TABLE_KEYS_ONCE === '1' ? 'gniller-buyer-budget-keys.js' : process.env.BUY_BUDGET_HOIST === '1' ? 'gniller-buyer-budget-hoist.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const gameFilename = process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.RESET_SEED_HOIST === '1' ? 'gniller-reset-seed-hoist.js' : process.env.TABLE_KEYS_ONCE === '1' ? 'gniller-buyer-budget-keys.js' : process.env.BUY_BUDGET_HOIST === '1' ? 'gniller-buyer-budget-hoist.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+if (process.env.RESET_SEED_HOIST === '1' &&
+    (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
+  throw new Error('RESET_SEED_HOIST=1 requires SKIP_PRESTIGE_UI=1 and UI=0');
+}
 if ((process.env.TABLE_KEYS_ONCE === '1' || process.env.BUY_BUDGET_HOIST === '1') &&
     (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
   throw new Error('TABLE_KEYS_ONCE and BUY_BUDGET_HOIST require SKIP_PRESTIGE_UI=1 and UI=0');
