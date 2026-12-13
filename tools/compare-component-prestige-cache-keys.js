@@ -11,15 +11,16 @@ const timeout=Number(process.env.TIMEOUT_MS||180000);
 if(!Number.isFinite(hours)||hours<=0||!Number.isInteger(repeats)||repeats<1||repeats>20||
    !Number.isFinite(timeout)||timeout<=0)
   throw Error('Use HOURS > 0, REPEATS 1..20 and TIMEOUT_MS > 0');
-for(const filename of ['gniller-reset-seed-hoist.js','gniller-component-cache-keys.js'])
+for(const filename of ['gniller-reset-seed-hoist.js','gniller-component-cache-keys.js','gniller-primitive-cache-keys.js'])
   if(!fs.existsSync(path.join(dir,filename)))
     throw Error('Missing '+filename+'; run tools/component-prestige-cache-keys.js');
 const checkpoints=hours>=6?[0.1,0.5,1,3,hours]:
   hours>=1?[0.1,0.5,hours]:[hours];
 const command=[engine,dir,save,...checkpoints.map(String)];
-const cases=[{name:'reference',enabled:false},
-             {name:'component-keys',enabled:true}];
-const results={reference:[],'component-keys':[]};
+const cases=[{name:'reference',enabled:false,primitive:false},
+             {name:'component-keys',enabled:true,primitive:false},
+             {name:'primitive-keys',enabled:true,primitive:true}];
+const results={reference:[],'component-keys':[],'primitive-keys':[]};
 let expected;
 function run(item,repetition){
   const flags={...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
@@ -32,6 +33,7 @@ function run(item,repetition){
     PRESTIGE_INPUT_PROFILE:'0',PRESTIGE_PREFIX_QUERY:'0',
     RESET_SEED_MEMO:'0',BUYER_STAT_CACHE:'0',SHARE_RESET_SEED:'0',
     COMPONENT_CACHE_KEYS:item.enabled?'1':'0',
+    COMPONENT_CACHE_KEYS_PRIMITIVE:item.primitive?'1':'0',
     COMPONENT_CACHE_KEYS_PROFILE:'0',
     DIRECT_CONTEXT:process.env.DIRECT_CONTEXT==='0'?'0':'1',
     HASH:'1'};
@@ -65,12 +67,14 @@ function median(values){
   return a.length%2?a[mid]:(a[mid-1]+a[mid])/2;
 }
 const base=median(results.reference);
-const paired=results.reference.map((seconds,i)=>
-  100*(seconds-results['component-keys'][i])/seconds);
-console.log('PAIRED',JSON.stringify({hours,repeats,
-  savingPercentByRepetition:paired,medianPairedSavingPercent:median(paired),
-  candidateFasterPairs:paired.filter(p=>p>0).length,
-  note:'Thermal/frequency noise may remain even with alternating order.'}));
+for(const name of ['component-keys','primitive-keys']){
+  const paired=results.reference.map((seconds,i)=>
+    100*(seconds-results[name][i])/seconds);
+  console.log('PAIRED',JSON.stringify({name,hours,repeats,
+    savingPercentByRepetition:paired,medianPairedSavingPercent:median(paired),
+    candidateFasterPairs:paired.filter(p=>p>0).length,
+    note:'Thermal/frequency noise may remain even with alternating order.'}));
+}
 for(const [name,values] of Object.entries(results)){
   const seconds=median(values);
   console.log('SUMMARY',JSON.stringify({name,hours,repeats,
