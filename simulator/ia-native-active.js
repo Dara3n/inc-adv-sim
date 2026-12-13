@@ -51,7 +51,10 @@ Object.assign(context, {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const gameFilename = process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+if (process.env.EVENT_PROFILE === '1' && process.env.UI !== '0') {
+  throw new Error('EVENT_PROFILE=1 requires UI=0');
+}
 if (process.env.SKIP_PRESTIGE_UI === '1' && process.env.UI !== '0') {
   throw new Error('SKIP_PRESTIGE_UI=1 requires UI=0 because the generated engine omits progress text updates');
 }
@@ -236,10 +239,25 @@ const coreStateHash = () => {
   delete state.combatLog;
   return hashText(JSON.stringify(state));
 };
+const eventProfile = () => vm.runInContext(`
+  (() => {
+    const p = _passiveProbe;
+    return {
+      events: p.events,
+      observedRuns: p.runs + (p.currentRun ? 1 : 0),
+      maxConsecutiveUnchanged: Math.max(p.maxRun, p.currentRun),
+      runsAtLeast2: p.runAtLeast2 + (p.currentRun >= 2 ? 1 : 0),
+      runsAtLeast8: p.runAtLeast8 + (p.currentRun >= 8 ? 1 : 0),
+      runsAtLeast64: p.runAtLeast64 + (p.currentRun >= 64 ? 1 : 0),
+      runsAtLeast128: p.runAtLeast128 + (p.currentRun >= 128 ? 1 : 0)
+    };
+  })()
+`, context);
 const benchRecord = record => ({
   ...record,
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
-  ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {})
+  ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
+  ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {})
 });
 
 // Optional full serialized state dump, intended for debugging state divergence.
