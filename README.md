@@ -528,3 +528,66 @@ HOURS=6 REPEATS=2 node tools/compare-cost-layer2.js | tee benchmark-cost-layer2.
 ```
 
 **Hallazgo negativo:** una caché por valor para `getPrestigePointsFromStatUpgrades` reutilizó 141.990 resultados positivos y solo necesitó calcular 1.366 valores nuevos en seis minutos, pero no redujo consistentemente el tiempo total de simulación. No se incorpora al motor por defecto.
+
+
+## Buyer-kernel optimization chain (research toward ×10,000)
+
+The generic auto-buyer recalculates the `floor(stat^2.5)` cost of the
+**same old stat** up to six times and the **same target stat** up to
+three times during a successful purchase. Eliminating the repeated
+cost computations within that transaction gives the best recent
+measured improvement on the local reference save.
+
+Optional transforms, each generated from the preceding source:
+
+| Runtime flag | Generated source | What it changes |
+| --- | --- | --- |
+| `BUYER_MEMO=1` | `gniller-buyer-memo.js` | Lazy per-invocation options/mode queries |
+| `BUY_COST_HOIST=1` | `gniller-buyer-cost-hoist.js` | Reuse old and new stat costs inside a purchase |
+| `BUY_BUDGET_HOIST=1` | `gniller-buyer-budget-hoist.js` | Also reuse the effective budget for that purchase |
+| `TABLE_KEYS_ONCE=1` | `gniller-buyer-budget-keys.js` | Also build denominator/scale cache version keys once per full Prestige calculation |
+
+The source-selector flags choose the **most advanced** generated file
+when several are set. Therefore `TABLE_KEYS_ONCE=1` implies that
+the generated engine contains the earlier buyer optimizations, even
+if the earlier runtime flags are not enabled. The generator scripts
+fail if the relevant source structure differs from the version tested.
+
+In an alternating two-repetition local benchmark of **six hours**,
+`BUY_COST_HOIST=1` reduced median elapsed time **18.849 s →
+16.049 s (14.9%)** versus the buyer-memo reference, with identical
+complete-save SHA-256 at the end. Additional budget and key hoists
+also matched the hash at six hours in local trials, with substantial
+runtime noise; their additive performance benefit requires independent
+user-hardware measurements. No variant is enabled by default.
+
+**All commands together:**
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node tools/memoize-buyer-config.js incremental-adventures
+node tools/hoist-buyer-costs.js incremental-adventures
+node tools/hoist-buyer-budget.js incremental-adventures
+node tools/hoist-prestige-table-keys.js incremental-adventures
+
+# Regressions include complete-save SHA256 checks when local fixtures exist.
+node --test tests/smoke.test.js
+
+# Compare buyer-memo, cost-only, and cost+budget+keys.
+# Alternating A/B/C sequence; full save hashes checked at
+# 0h, 0.5h, 1h, 3h, 6h, not only at the end.
+HOURS=6 REPEATS=2 node tools/compare-buyer-kernel.js \
+  | tee benchmark-buyer-kernel.log
+```
+
+As a benchmark of final throughput, run the production simulator
+without `HASH=1` or the V8 CPU profiler (both add some overhead).
+The original `STEP=1000` remains unchanged and is the reference.
+
+[Hotspot profile and architectural next steps](docs/x10k-profile.md).
