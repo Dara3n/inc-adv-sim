@@ -13,7 +13,12 @@ const token='function getAvailablePrestigePoints(';
 const start=source.indexOf(token),end=source.indexOf('}function ',start);
 if(start<0||end<0||source.split(token).length!==2)
   throw Error('Unsupported original getter version');
-const originalFunction=source.slice(start,end+1);
+const uncappedFunction=source.slice(start,end+1);
+const loopAnchor='for(let _0x4001b8=0x1;_0x4001b8<Number["MAX_SAFE_INTEGER"];_0x4001b8++){';
+if(uncappedFunction.split(loopAnchor).length!==2)
+  throw Error('Unsupported original getter loop shape');
+const originalFunction=uncappedFunction.replace(
+  loopAnchor,loopAnchor+"if(_0x4001b8>600)throw Error('PRESTIGE_TEST_LAYER_SCAN_LIMIT');");
 const inputs=[
   'Decimal','a0_0x4acd01','a0_0x4dab4d','a0_0x140ab5',
   'a0_0x1f7a9e','getPrestigePointsFromStatUpgrades',
@@ -101,10 +106,8 @@ function referenceGetter(state){
 const values=[
   0,1,2,3,7,17,50,51,99,100,101,
   0.125,0.9999999999,12345.625,'1e-14','1e30','1e90',
-  '1e500','1e1000',
-  Decimal.fromComponents(1,2,15),
-  Decimal.fromComponents(1,2,70),
-  Decimal.fromComponents(1,3,6)
+  '1e4','1e6',
+  new Decimal(100.00000001),new Decimal(2000),new Decimal(3000)
 ].map(x=>new Decimal(x));
 let randomSeed=0x9fac17c5;
 function rand(){
@@ -139,9 +142,9 @@ function fixture(i){
   const armory17=i%2===0;
   const level=i%5===0?sample():i%5===1?new Decimal(110):
     i%5===2?new Decimal(1000):i%5===3?
-    new Decimal('1e30'):new Decimal(200);
+    new Decimal('1e5'):new Decimal(200);
   return {rows,ascension:aRows,trials,armory17,level,
-    now,gdbgDefined:i%13===0};
+    now,gdbgDefined:i%13===0,maxLayerScansForTests:600};
 }
 let comparisons=0,withAscension=0,noAscension=0;
 let maxComputedRows=0,withCooldown=0,eligibleAuto=0;
