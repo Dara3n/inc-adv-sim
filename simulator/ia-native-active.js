@@ -205,8 +205,9 @@ if (process.env.CACHE_PRESTIGE === '1') {
     '&&_prestigeCache.coverage>=targetCoverage':'';
   const coverageAssignment=hasPrefixQuery?
     '_prestigeCache.coverage=targetCoverage;':'';
+  const extraCacheField=hasPrefixQuery?',coverage:0':'';
   runGame(`var _originalPrestige=getAvailablePrestigePoints;
-    var _prestigeCache={key:null,value:null,hits:0,misses:0,coverage:0};
+    var _prestigeCache={key:null,value:null,hits:0,misses:0${extraCacheField}};
     getAvailablePrestigePoints=function(arg=false${extraParameter}){
       const p=a0_0x4acd01.prestige;
       const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0);
