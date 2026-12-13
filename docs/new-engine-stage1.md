@@ -1,6 +1,6 @@
 # New simulation engine — stage 1: independent lower-reset transition
 
-**Status: lower resets, upper rewards, numeric Prestige recurrence, existing-layer split-auto transitions, and manual new-layer initialization independently verified against original game source on Node 22/24. Full game/buyer/event engine pending.**
+**Status: compact Prestige-point recurrence, stateful Prestige transitions, new-layer initialization, and split-auto persisted combat/hero/experience resets source-verified on Node 22/24. Full buyer/tick equivalence and performance optimization remain pending.**
 
 ## Why this architecture exists
 
@@ -230,6 +230,82 @@ game-save hash at individual event boundaries.
 
 ---
 
+## Stage 5: independent saved-state reset effects for split-auto Prestige
+
+The independent \`kernel/auto-global-reset.js\` ports the direct
+saved-state effects of \`a0_0x2e6ede\` and its nested
+\`a0_0x2eac57(Decimal(1))\` / \`a0_0x245104()\` functions:
+
+- Respawn at floor one, reset \`blessedCounter\`, zero combat turns.
+- Reset level and both experience fields to Decimal(1).
+- Reset all hero \`currentHealth\` fields to Decimal(0).
+- Recalculate \`heroAmountMultiplier\` from \`highestFloor\` and the
+  layer's slot-6 perk flags, in the original call order.
+- Append the **exact HTML combat-log message**, accounting for
+  disabled combat logging, timestamps using the original imported
+  \`lastTimeStamp\` and shift-on-length-15 semantics.
+- Rebuild the **one deterministic enemy** for floor one using
+  the original \`a0_0x1fc040\` constructor's formulas. This covers
+  trial 2, Ascension layer-10 perks and lazy trial initialization.
+  No RNG is used on the original floor-one branch.
+- Optionally write \`floorPower\`, \`floorAmount\`, \`unitPower\` to a
+  **separate transient runtime** object; these globals affect later
+  combat ticks but are not part of serialized saves.
+
+The module is called **before the upper reward addition** in
+\`attemptSplitAutoPrestige()\` whenever \`context.gameState\` is
+provided, preserving original operation order. It fails closed
+if \`highestFloor < 1\` or if timestamped combat logs lack
+\`lastTimeStamp\` (the first condition is outside the usual game
+invariant). Rewards and eligibility are still calculated by
+the standalone compact numeric recurrence, not by the game.
+
+GitHub Actions uses \`tools/verify-original-auto-global-reset.js\`
+to compile and execute the real original functions
+\`a0_0x2e6ede\`, \`a0_0x2eac57\`, \`a0_0x245104\`,
+\`addCombatLog\`, \`renderNumber\`, the enemy constructor and
+trial/Ascension helpers, then compares them to the new module
+over **800 cases**. Verified: **534 enabled / 266 disabled logs**,
+**253 timestamped logs**, **3,252 heroes reset**, and exact
+serialized state and component comparisons.
+
+\`tools/verify-original-full-auto-prestige.js\` goes further:
+it runs the **actual original \`a0_0x2e6ede\` function**, injecting
+the exact same precomputed rewards on both paths, and compares
+the resulting entire persisted fixture with
+\`attemptSplitAutoPrestige\` plus \`context.gameState\`.
+The original post-grant cache/UI/autosave helpers are explicitly
+**NOOP stubs** in this scoped test; the persistent fields written
+directly by the auto-prestige function and its respawn/hero helper
+are real. Results on Node.js 22 and 24:
+
+- **400** complete scoped auto-Prestige attempts, **154 granted**
+  and **246 rejected**, all exactly matching.
+- **6,201** Prestige rows and **37,206** component triples checked.
+- **154 enemies** recreated, **456 heroes** reset and
+  **11 timestamped combat logs** matched in the successful cases.
+- All three original transient floor combat fields matched
+  when a separate runtime object was provided.
+- Generic CI also covers non-source fail-closed cases with
+  \`tests/soa-auto-global-reset.test.js\`.
+
+**Important limitation:** this is not yet a full-save hash or
+a complete tick/buyer equivalence test. The original post-grant
+\`a0_0x372a71\`, \`a0_0x12fe24\`, \`a0_0x576579\`,
+\`a0_0x4b9c79\`, \`a0_0x57f0fd\`, \`a0_0x5e5080\` and
+\`a0_0x4286f8\` callbacks were stubbed in this verification;
+the manual Prestige new-layer path still has clock and stats
+bookkeeping outside the candidate. A later real game tick can
+also depend on transient globals not yet modeled.
+
+There is **no claim of any wall-clock acceleration** yet:
+this code still performs original Decimal arithmetic and
+maintains wire serialization side-by-side with compact numeric
+columns. The next performance gate is to remove this duplication
+and execute whole buyer/event transitions from the compact state.
+
+---
+
 ## Test against REAL game transitions
 
 `tools/build-reset-slice-probe.js` instruments the exact `for` loop
@@ -289,9 +365,11 @@ Never commit generated game sources, save.txt, or trace files.
 2. Manual new-layer initialization and its `options[21]` metadata
    also pass real-source checks; resolve trial/perk lookup side effects
    inside the candidate rather than using caller-supplied flags.
-3. Extend the candidate to model **the rest of the game state**:
-   experience, combat/hero resets, clock bookkeeping, and dependent
-   callbacks. Require full-save equality after complete event steps.
+3. Saved-state split-auto Prestige core (respawn, experience,
+   hero multiplier, first-floor enemies, logs) is now source-tested.
+   Extend the candidate with the remaining post-grant helper side
+   effects, manual new-layer time/score bookkeeping and tick runtime,
+   then require full-save equality after complete event steps.
 4. Port the complete auto-buyer purchase loop (including trial 17),
    recursive resets and automatic new-layer unlocks. Compare full
    save SHA-256 after every root buyer wave.
