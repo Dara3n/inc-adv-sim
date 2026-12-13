@@ -52,15 +52,16 @@ context.window = context;
 context.self = context;
 
 const gameFilename = process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
-for (const filename of ['lodash.min.js', 'break_eternity.min.js', 'aes.js', gameFilename]) {
+const decimalFilename = process.env.FAST_MUL === '1' ? 'break_eternity-fastmul.min.js' : 'break_eternity.min.js';
+for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename]) {
   let code = fs.readFileSync(path.join(sourceDir, filename), 'utf8');
-  if (filename === 'break_eternity.min.js' && process.env.FAST !== '0') {
+  if (filename === decimalFilename && process.env.FAST !== '0') {
     code = code.replace(
       'return null!=r&&"undefined"!=typeof Symbol&&r[Symbol.hasInstance]?!!r[Symbol.hasInstance](t):t instanceof r',
       'return t instanceof r'
     );
   }
-  if (filename === 'break_eternity.min.js' && process.env.FAST === '2') {
+  if (filename === decimalFilename && process.env.FAST === '2') {
     // Experimental: reorder constructor type checks (not enabled by default).
     const before = '_instanceof(t,h)?this.fromDecimal(t):"number"==typeof t?this.fromNumber(t):"string"==typeof t?this.fromString(t)';
     const after = '"number"==typeof t?this.fromNumber(t):t instanceof h?this.fromDecimal(t):"string"==typeof t?this.fromString(t)';
