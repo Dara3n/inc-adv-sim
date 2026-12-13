@@ -114,6 +114,8 @@ class PrestigeColumns {
        typeof now!=='number')
       throw new TypeError('Expected exact reward, four resolved perks, numeric time');
     const upper=this.length;
+    if(upper>0&&options!==null&&!Array.isArray(options))
+      throw new TypeError('Expected options array');
     const formerCapacity=this.sign.length;
     if(formerCapacity<(upper+1)*6){
       const size=Math.max((upper+1)*6,formerCapacity*2,24);
@@ -148,8 +150,6 @@ class PrestigeColumns {
 
     let initializedOption=false;
     if(upper>0&&options!==null){
-      if(!Array.isArray(options))
-        throw new TypeError('Expected options array');
       if(!Array.isArray(options[21]))options[21]=[];
       if(options[21][upper]===undefined){
         options[21][upper]=[-1,1,1,1,1,1];
