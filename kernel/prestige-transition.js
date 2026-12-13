@@ -57,11 +57,20 @@ function attemptSplitAutoPrestige(columns,upper,context) {
  * gameplay cache refreshes, passive time accounting, or recursive buyer.
  */
 function attemptManualNewLayer(columns,context) {
-  if(!columns||!context||typeof context!=='object'||
-     !Array.isArray(context.perks)||
-     context.perks.length<4||
-     context.perks.slice(0,4).some(v=>typeof v!=='boolean'))
-    throw new TypeError('Manual unlock requires four resolved perk flags');
+  if(!columns||!context||typeof context!=='object')
+    throw new TypeError('Manual unlock requires context');
+  // When complete saved state is supplied, resolve the four original
+  // a0_0x340403(0..3) flags independently from the persisted perks.
+  const gamePerks=context.gameState?.perks;
+  const derived=[0,1,2,3].map(i=>gamePerks?.[i]!=null&&gamePerks[i]==1);
+  const perks=context.perks===undefined&&context.gameState!==undefined?
+    derived:context.perks;
+  if(!Array.isArray(perks)||perks.length<4||
+     perks.slice(0,4).some(v=>typeof v!=='boolean'))
+    throw new TypeError('Manual unlock requires four resolved perk flags or saved gameState');
+  if(context.gameState!==undefined&&
+     perks.slice(0,4).some((value,i)=>value!==derived[i]))
+    throw new TypeError('Resolved manual perk flags disagree with saved gameState');
   const upper=columns.length;
   const rewards=computeAvailablePrestigePoints(columns,context);
   if(rewards[upper]===undefined)
@@ -84,7 +93,7 @@ function attemptManualNewLayer(columns,context) {
   }
   const value=rewards[upper];
   const reward={sign:value.sign,layer:value.layer,mag:value.mag};
-  const created=columns.appendNewLayer(reward,context.perks,{
+  const created=columns.appendNewLayer(reward,perks,{
     now:context.now,options:upper>0?options:null
   });
   let bookkeeping=null;
