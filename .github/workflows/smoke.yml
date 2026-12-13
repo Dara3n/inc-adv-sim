@@ -18,6 +18,9 @@ jobs:
           node --test tests/smoke.test.js
           node --test tests/soa-reset-slice.test.js
           node --test tests/soa-upper-reward.test.js
+          node --test tests/soa-prestige-transition.test.js
+          node --check kernel/prestige-rewards.js
+          node --check kernel/prestige-transition.js
           node --check tools/build-reset-slice-probe.js
           node --check tools/verify-reset-slices.js
           node --check tools/run-reset-slice-check.js
