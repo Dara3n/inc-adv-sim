@@ -52,3 +52,4 @@ jobs:
           node --test tests/soa-reset-slice.test.js
           node --test tests/soa-upper-reward.test.js
           node --test tests/soa-real-decimal.test.js
+          node tools/verify-original-upper-rewards.js incremental-adventures
