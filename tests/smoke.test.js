@@ -519,3 +519,37 @@ test('direct normalized layer2 stat cost matches original full save', {
   };
   assert.equal(run(false),run(true));
 });
+
+
+test('buyer root-distribution instrumentation is hash-neutral', {
+  skip: !fixturesAvailable && 'requires local save.txt and game source files'
+}, () => {
+  const built=spawnSync(process.execPath,[
+    path.join(base,'tools','probe-auto-purchases.js'),gameDir
+  ],{cwd:base,encoding:'utf8',timeout:30000});
+  assert.equal(built.status,0,built.stderr||built.stdout);
+  const run = distribution => {
+    const result=spawnSync(process.execPath,[engine,gameDir,save,'0.1'],{
+      cwd:base,encoding:'utf8',timeout:120000,
+      env:{...process.env,UI:'0',SAVE:'0',STEP:'1000',LITERALS:'1',
+        HOIST:'1',DENOM:'1',SCALE:'1',BONUS_REUSE:'1',
+        SKIP_PRESTIGE_UI:'1',CACHE_PRESTIGE:'1',
+        CACHE_ASCENSION:'1',CACHE_ASCENSION_FAST:'1',FAST_MUL:'0',
+        FAST_INVERSE:'0',RENDER:'0',NO_PANEL:'1',HASH:'1',
+        BUY_PROFILE:'1',BUY_PROFILE_DISTRIBUTION:distribution?'1':'0'}
+    });
+    assert.equal(result.status,0,result.stderr||result.stdout.slice(-1000));
+    const entries=result.stdout.split(/\r?\n/).filter(s=>s.startsWith('BENCH '))
+      .map(s=>JSON.parse(s.slice(6)));
+    assert.equal(entries.length,2);
+    return entries.at(-1);
+  };
+  const reference=run(false),candidate=run(true);
+  assert.equal(reference.stateSHA256,candidate.stateSHA256);
+  assert.ok(candidate.buyerDistribution.roots > 0);
+  assert.equal(candidate.buyerDistribution.roots,
+    candidate.buyerDistribution.rootsWithBuys+
+    candidate.buyerDistribution.rootsWithoutBuys);
+  assert.equal(candidate.buyerDistribution.roots,
+    Object.values(candidate.buyerDistribution.groups).reduce((a,b)=>a+b,0));
+});
