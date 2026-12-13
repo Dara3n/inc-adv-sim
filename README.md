@@ -456,3 +456,45 @@ node simulator/ia-native-active.js incremental-adventures save.txt 1 \
 ```
 
 **Hallazgo negativo:** con el motor de referencia, usar `STEP=5000` o `STEP=10000` desde el mismo savefile no proporcionó un salto importante de velocidad en una prueba de 0,1 horas: ~0,74 s con `STEP=1000` frente a ~0,62 s con pasos grandes. Los pasos grandes cambiaron además el número de capas de 67 a 65 y los AP finales. Por tanto, aumentar el tamaño del paso no debe confundirse con un batching algorítmico fiable.
+
+
+## Perfil de representaciones Decimal y ruta directa de compras
+
+Con `MATH_PROFILE=1`, el simulador registra un histograma de `Decimal.layer` y de rangos de magnitudes para dos funciones de compras: `getStatUpgradesFromPrestigePoints` (inversa `x^0.4`) y `getPrestigePointsFromStatUpgrades` (coste `x^2.5`). El resultado aparece como `mathProfile` en cada línea `BENCH`. Esta instrumentación es **solo diagnóstica**, añade sobrecoste y debe mantener el mismo `stateSHA256`.
+
+En seis minutos del save de referencia se observaron 14.886 llamadas a la inversa: 880 con `layer=0`, 3.062 con `layer=1` y **10.944 con `layer=2`**. Para valores positivos normalizados de capa 2 con `mag >= 16`, la inversa se puede calcular directamente sobre la magnitud, preservando los componentes de `Decimal` en las entradas reales observadas.
+
+El transformador `tools/fast-stat-inverse.js` genera `gniller-fast-inverse.js` a partir de `gniller-no-prestige-ui.js`. Activar `FAST_INVERSE=1` utiliza la versión especializada. La biblioteca y el motor originales quedan intactos, el resto de los valores usan la fórmula original y hay un test diferencial que comprueba positivos, negativos, valores diminutos, magnitudes extremas y 10.000 casos aleatorios. **Es experimental:** no está demostrada una mejora sostenida en todos los entornos ni equivalencia universal a lo largo de todas las partidas.
+
+Para probar desde la raíz del proyecto (todos los comandos en un solo bloque):
+
+```bash
+git pull
+node tools/predecode.js incremental-adventures
+node tools/hoist-prestige.js incremental-adventures
+node tools/prestige-denominators.js incremental-adventures
+node tools/prestige-scales.js incremental-adventures
+node tools/prestige-bonus-reuse.js incremental-adventures
+node tools/remove-prestige-ui.js incremental-adventures
+node tools/fast-stat-inverse.js incremental-adventures
+node tools/probe-auto-purchases.js incremental-adventures
+node tools/check-fast-inverse.js incremental-adventures
+node --test tests/smoke.test.js
+
+# A/B de referencia contra compra con inversa directa.
+# Exige hashes completos idénticos y desactiva FAST_MUL.
+HOURS=1 REPEATS=3 node tools/compare-fast-inverse.js \
+| tee benchmark-fast-inverse.log
+
+# Opcional: histogramas de entrada, con overhead diagnóstico.
+UI=0 SAVE=0 RENDER=0 STEP=1000 \
+LITERALS=1 HOIST=1 DENOM=1 SCALE=1 \
+BONUS_REUSE=1 SKIP_PRESTIGE_UI=1 \
+CACHE_PRESTIGE=1 CACHE_ASCENSION=1 \
+CACHE_ASCENSION_FAST=1 FAST_MUL=0 \
+MATH_PROFILE=1 HASH=1 \
+node simulator/ia-native-active.js incremental-adventures save.txt 0.1 \
+| tee benchmark-math-profile.log
+```
+
+El ensayo de 2 horas con el original predecodificado encontró hashes idénticos y tiempos de aproximadamente 13,91 s (referencia) y 12,75 s (inversa directa) en un par local; hay ruido y el resultado **no se extrapola** al motor completo sin un A/B independiente.
