@@ -877,3 +877,36 @@ node simulator/ia-native-active.js \
 ```
 
 [Research details and exactness limitations](docs/multibuy-cost-reuse.md).
+
+
+## Skip the headless statistics panel (`NO_STATS_PANEL=1`)
+
+`a0_0x2e88f3` builds and refreshes the game's visual statistics panel
+(including potentially expensive numeric formatting) even when the
+simulator has `UI=0`. The new optional `NO_STATS_PANEL=1` disables
+**only** this UI routine after game initialization and leaves the
+actual saved statistics, purchases, Prestige, Ascension and combat
+logic unchanged. It is rejected when `UI` is not `0`.
+It can be combined with `NO_PANEL=1` and `DIRECT_CONTEXT=1`.
+
+In a local A/B using the same decoded game source, the complete
+serialized save SHA-256 matched after **both 0.5 h and 2 h**.
+The median reduction was approximately **11.4% at 0.5 h** and
+**5.0% at 2 h**, with two alternated runs per version. These
+are *not* full-optimization results. Test on the user's actual CPU
+before claiming an increased total acceleration.
+
+After generating all the normal game transforms through
+`hoist-reset-seeds.js`, execute:
+
+```bash
+node --test tests/smoke.test.js
+
+# Full save SHA256 at 0, 0.5, 1, 3 and 6 h.
+# Defaults to the fastest DIRECT_CONTEXT=1, with all prior
+# confirmed optimized engine flags enabled.
+HOURS=6 REPEATS=3 node tools/compare-no-stats-panel.js \
+  | tee benchmark-no-stats-panel.log
+```
+
+[Audit, local measurements and limitations](docs/headless-stats-panel.md).
