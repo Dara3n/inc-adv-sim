@@ -191,17 +191,33 @@ runGame(
 if (process.env.CACHE_PRESTIGE === '1') {
   const hasPrefixQuery=process.env.PRESTIGE_PREFIX_QUERY === '1';
   const extraParameter=hasPrefixQuery?',targetIndex=undefined':'';
-  const extraKey=hasPrefixQuery?"+':'+targetIndex":'';
   const extraArgument=hasPrefixQuery?',targetIndex':'';
+  // A full cached array can answer any indexed query for the same key.
+  // A previously computed prefix can answer any narrower indexed query.
+  // Only extend the recurrence when a wider target is actually needed.
+  // This logic is compiled only in the experimental mode; baseline cache
+  // semantics and key stay byte-for-byte identical.
+  const coverageDeclaration=hasPrefixQuery?
+    'const targetCoverage=p&&Number.isSafeInteger(targetIndex)&&'+
+    'targetIndex>=0&&targetIndex<Number.MAX_SAFE_INTEGER-1?'+
+    'targetIndex:Number.MAX_SAFE_INTEGER;':'';
+  const coverageCondition=hasPrefixQuery?
+    '&&_prestigeCache.coverage>=targetCoverage':'';
+  const coverageAssignment=hasPrefixQuery?
+    '_prestigeCache.coverage=targetCoverage;':'';
   runGame(`var _originalPrestige=getAvailablePrestigePoints;
-    var _prestigeCache={key:null,value:null,hits:0,misses:0};
+    var _prestigeCache={key:null,value:null,hits:0,misses:0,coverage:0};
     getAvailablePrestigePoints=function(arg=false${extraParameter}){
       const p=a0_0x4acd01.prestige;
-      const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0)${extraKey};
-      if(_prestigeCache.key===key){_prestigeCache.hits++;return _prestigeCache.value;}
+      const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0);
+      ${coverageDeclaration}
+      if(_prestigeCache.key===key${coverageCondition}){
+        _prestigeCache.hits++;return _prestigeCache.value;
+      }
       _prestigeCache.misses++;
       const value=_originalPrestige(arg${extraArgument});
       _prestigeCache.key=key;_prestigeCache.value=value;
+      ${coverageAssignment}
       return value;
     };`, context);
 }
