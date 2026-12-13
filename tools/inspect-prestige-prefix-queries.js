@@ -19,7 +19,8 @@ const flags={...process.env,UI:'0',SAVE:'0',RENDER:'0',STEP:'1000',
   BUYER_MEMO:'1',TABLE_KEYS_ONCE:'1',RESET_SEED_HOIST:'1',
   MULTIBUY_OLD_COST:'0',BUY_PROFILE:'0',EVENT_PROFILE:'0',
   PRESTIGE_INPUT_PROFILE:'0',PRESTIGE_QUERY_PROFILE:'1',
-  PRESTIGE_CACHE_PROFILE:'1',DIRECT_CONTEXT:'1',HASH:'1'};
+  PRESTIGE_CACHE_PROFILE:'1',PRESTIGE_PREFIX_LOOP_PROFILE:'1',
+  DIRECT_CONTEXT:'1',HASH:'1'};
 let expected;
 for(const name of ['reference','prestige-prefix-query']){
   const candidate=name!=='reference';
@@ -43,6 +44,7 @@ for(const name of ['reference','prestige-prefix-query']){
   console.log('PRESTIGE_QUERY_DIAGNOSTIC',JSON.stringify({
     name,hours,sha256:hash,
     cache:rec.prestigeCacheProfile,query:rec.prestigeQueryProfile,
+    exactPrestigeLoopIterations:rec.prestigeExactLoopIterations,
     note:'Diagnostic only, not a timed performance comparison.'
   }));
 }
