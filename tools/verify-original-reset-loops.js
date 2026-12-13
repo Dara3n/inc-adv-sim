@@ -5,6 +5,7 @@ const {PrestigeColumns,checkResetSlice}=require('../kernel/prestige-columns.js')
 
 const gameDir=path.resolve(process.argv[2]||'incremental-adventures');
 const source=fs.readFileSync(path.join(gameDir,'gniller-reset-seed-hoist.js'),'utf8');
+const probedSource=fs.readFileSync(path.join(gameDir,'gniller-reset-slice-probe.js'),'utf8');
 const Decimal=require(path.join(gameDir,'break_eternity.min.js'));
 const cases=[
   {name:'prestige',mode:'manual',upper:'_0x387fe8',lower:'_0x3f438f'},
@@ -51,6 +52,37 @@ function compileOriginal(t){
 }
 const originalRunners=cases.map(t=>({...t,run:compileOriginal(t)}));
 
+function compileProbed(t){
+  const signature='function '+t.name+'(';
+  if(count(probedSource,signature)!==1)
+    throw Error('Unsupported probed function '+t.name);
+  const start=probedSource.indexOf(signature);
+  const end=probedSource.indexOf('}function ',start);
+  const before='let _resetSliceBefore=__resetSliceStart("'+t.mode+'",'+
+    t.upper+',a0_0x4acd01["prestige"]);';
+  const after='__resetSliceFinish("'+t.mode+'",'+t.upper+
+    ',_resetSliceBefore,a0_0x4acd01["prestige"]);';
+  const at=probedSource.indexOf(before,start);
+  const done=probedSource.indexOf(after,at);
+  if(at<0||done<0||done>=end||
+     count(probedSource.slice(start,end),before)!==1||
+     count(probedSource.slice(start,end),after)!==1)
+    throw Error('Probe hooks missing or outside reset loop '+t.name);
+  const between=probedSource.slice(at+before.length,done);
+  const anchor='let _prestigeResetSeed;for(let '+t.lower+'=0x0;'+
+    t.lower+'<'+t.upper+';'+t.lower+'++){';
+  if(count(between,anchor)!==1)
+    throw Error('Probe no longer wraps original loop '+t.name);
+  const runner=new Function('a0_0x4acd01','Decimal','a0_0x4dab4d',
+    'getPrestigePointsFromStatUpgrades',t.upper,
+    '__resetSliceStart','__resetSliceFinish',
+    probedSource.slice(at,done+after.length));
+  return (rows,upper,onStart,onFinish)=>runner({prestige:rows},
+    Decimal,zero,cost,upper,onStart,onFinish);
+}
+const probedRunners=cases.map(t=>({...t,run:compileProbed(t)}));
+
+
 function chooseDecimal(seed){
   const mode=seed%10;
   if(mode===0)return new Decimal(0);
@@ -88,7 +120,7 @@ function snapshot(rows,upper){
     upperFlagDefined:typeof rows[upper][16]!=='undefined'
   };
 }
-let checked=0,comparedCells=0,zeroTransfers=0,transfers=0;
+let checked=0,comparedCells=0,zeroTransfers=0,transfers=0,probeHooksVerified=0;
 for(const t of originalRunners){
   for(const flag of [undefined,null,0,1,'1',2]){
     for(const upper of [1,2,5,11]){
@@ -98,6 +130,31 @@ for(const t of originalRunners){
         const rows=cloneRows(before);
         const recordBefore=snapshot(rows,upper);
         t.run(rows,upper);
+        const hooked=cloneRows(before);
+        const probe=probedRunners.find(p=>p.mode===t.mode);
+        const observations={start:0,finish:0,before:null,after:null};
+        probe.run(hooked,upper,
+          (mode,u,live)=>{
+            if(mode!==t.mode||u!==upper)throw Error('Bad hook arguments');
+            observations.start++;
+            observations.before=snapshot(live,upper);
+            return observations.before;
+          },
+          (mode,u,beforeSnapshot,live)=>{
+            if(mode!==t.mode||u!==upper||beforeSnapshot!==observations.before)
+              throw Error('Bad probe finish token');
+            observations.finish++;
+            observations.after=snapshot(live,upper);
+          }
+        );
+        if(observations.start!==1||observations.finish!==1||
+           JSON.stringify(observations.before)!==JSON.stringify(recordBefore)||
+           JSON.stringify(observations.after)!==JSON.stringify(snapshot(rows,upper))){
+          throw Error('REAL_SOURCE_PROBE_DIVERGENCE '+JSON.stringify({
+            mode:t.mode,upper,flag,scenario,observations
+          }));
+        }
+        probeHooksVerified++;
         const record={event:checked+1,upper,mode:t.mode,
           before:recordBefore,after:snapshot(rows,upper)};
         const result=checkResetSlice(record,Decimal);
@@ -132,6 +189,7 @@ for(const t of originalRunners){
 }
 console.log('ORIGINAL_SOURCE_RESET_PASS',JSON.stringify({
   checked,resetsByMode:{manual:checked/2,auto:checked/2},
+  probeHooksVerified,
   comparedCells,transfers,zeroTransfers,
   originalGameLoopSource:'gniller-reset-seed-hoist.js',
   numericImplementation:'original break_eternity and independent SoA storage',
