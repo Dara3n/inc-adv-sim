@@ -24,3 +24,6 @@ gniller-scale.js
 
 # Generated from local licensed game source
 gniller-reuse-bonus.js
+
+# Generated headless-only source
+gniller-no-prestige-ui.js
