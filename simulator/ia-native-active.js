@@ -267,6 +267,13 @@ const snapshot = () => vm.runInContext(
 if (process.env.UI === '0') vm.runInContext('a0_0x4b9c79=()=>{};', context);
 if (process.env.SAVE === '0') vm.runInContext('a0_0x576579=()=>{a0_0x48cd60=virtualNow;}', context);
 if (process.env.RENDER === '0') vm.runInContext('renderNumber=()=>"";', context);
+if (process.env.NO_PANEL === '1') {
+  if (process.env.UI !== '0')
+    throw new Error('NO_PANEL=1 requires UI=0 because the combat-log and multiplier panel will not update');
+  // This method builds DOM strings for a multiplier/combat-log panel and
+  // updates an unpersisted UI-throttling timestamp; game state is unaffected.
+  vm.runInContext('a0_0x5e5080=()=>{};',context);
+}
 battlefield.style.display = vm.runInContext("a0_0x50e7('0x149')", context);
 
 // Optional SHA-256 of the entire serialized save state (not only the displayed KPIs).
