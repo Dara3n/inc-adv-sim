@@ -48,11 +48,14 @@ try{
         throw Error('Unsupported source: reset seed/writes changed in '+name);
       // The upper row is not modified while this lower-row prefix resets.
       // Original code allocates a NEW Decimal clone for each lower row.
-      // The candidate shares the existing Decimal seed for all lower rows.
+      // The candidate makes ONE fresh Decimal clone for the entire reset,\n      // avoiding any alias with an existing upper-row balance, then shares it.
       // All affected row-array references remain independent.
+      fn=fn.replace(seed,'let _prestigeResetSeed;let _prestigeResetSharedCopy;');
       fn=fn.replace(target,
+        'if(_prestigeResetSharedCopy===undefined)'+
+        '_prestigeResetSharedCopy=new Decimal(_prestigeResetSeed);'+
         'a0_0x4acd01["prestige"]['+lower+'][0x0]='+
-        (guard?'_sharedResetSeedGuard(_prestigeResetSeed)':'_prestigeResetSeed')+';');
+        (guard?'_sharedResetSeedGuard(_prestigeResetSharedCopy)':'_prestigeResetSharedCopy')+';');
       code=code.slice(0,start)+fn+code.slice(end);
     }
     if(guard){
