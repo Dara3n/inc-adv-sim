@@ -30,7 +30,8 @@ function compile(code){
     '}',
     'var a0_0x4dab4d=new Decimal(0);',
     'var prestigePointsToStatsExponent=new Decimal(2.5);',
-    'var a0_0x4acd01={prestige:[[new Decimal(0),new Decimal(3)]]};'
+    'var a0_0x4acd01={prestige:[[new Decimal(0),new Decimal(3)]]};',
+    'a0_0x4acd01.prestige[0][1].layer=1;'
   ].join('\n');
   const suffix=[
     'const originalPrice=getPrestigePointsFromStatUpgrades;',
@@ -61,7 +62,8 @@ test('cross-call cost cache matches original and detects in-place and global cha
     assert.equal(optimized.saved,original.saved);
     assert.equal(optimized.counters.calls,7);
     assert.ok(optimized.counters.hits>=2);
-    assert.equal(optimized.counters.misses,5);
+    assert.equal(optimized.counters.misses,4);
+    assert.equal(optimized.counters.cheap,1);
     assert.ok(optimized.costCalls<original.costCalls);
   });
 });
