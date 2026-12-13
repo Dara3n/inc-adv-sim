@@ -35,8 +35,11 @@ original conditional `getAvailableAscensionPoints()` call.
 The existing `CACHE_PRESTIGE=1` wrapper originally accepted only the
 first getter argument. Without a change it would discard the target
 index, making this optimization inert. The simulator therefore
-forwards the second argument and adds it to the cache key **only when
-`PRESTIGE_PREFIX_QUERY=1`**. The reference cache path is unchanged.
+forwards the second argument and tracks which layer index the cached
+result actually covers **only when `PRESTIGE_PREFIX_QUERY=1`**.
+A complete cached result satisfies every single-layer query; a cached
+prefix satisfies queries for smaller indices. Wider requests recompute
+the recurrence. The reference cache key and object shape are unchanged.
 With `PRESTIGE_CACHE_PROFILE=1`, BENCH emits cache hits and misses
 without serializing cached values. `compare-prestige-prefix-query.js`
 always reports those counters with its A/B runs.
@@ -63,12 +66,15 @@ existing final chain through `tools/hoist-reset-seeds.js`, then:
     node tools/prestige-prefix-query.js incremental-adventures
     node --test tests/prestige-prefix-query.test.js
     HOURS=0.1 BUY_VARIANT=prefix DIRECT_CONTEXT=1 node tools/compare-buyer-wave-traces.js
+    TEST_PRESTIGE_CACHE=0 HOURS=0.1 BUY_VARIANT=prefix DIRECT_CONTEXT=1 node tools/compare-buyer-wave-traces.js
     HOURS=0.1 node tools/inspect-prestige-prefix-queries.js
+    TEST_PRESTIGE_CACHE=0 HOURS=0.1 REPEATS=2 node tools/compare-prestige-prefix-query.js
     HOURS=6 REPEATS=5 node tools/compare-prestige-prefix-query.js
 
 The six-hour A/B checks SHA-256 at 0, 0.1, 0.5, 1, 3 and 6h,
 alternates execution order, and reports paired savings as well as
-medians and Prestige cache hits/misses. The separate 0.1h diagnostic
+medians and Prestige cache hits/misses. `TEST_PRESTIGE_CACHE=0` runs a
+separate uncached A/B to isolate the getter algorithm from the cache. The separate 0.1h diagnostic
 reports how many reset queries request one layer, how many such calls
 miss the existing cache, and `exactPrestigeLoopIterations`: the **actual**
 number of forward-loop iterations executed by the getter. The latter
