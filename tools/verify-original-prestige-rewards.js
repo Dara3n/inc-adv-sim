@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {PrestigeColumns}=require('../kernel/prestige-columns.js');
+const {computeAvailablePrestigePoints,canSplitAutoPrestige}=
+  require('../kernel/prestige-rewards.js');
+
+const dir=path.resolve(process.argv[2]||'incremental-adventures');
+const Decimal=require(path.join(dir,'break_eternity.min.js'));
+const source=fs.readFileSync(path.join(dir,'gniller-literals.js'),'utf8');
+const token='function getAvailablePrestigePoints(';
+const start=source.indexOf(token),end=source.indexOf('}function ',start);
+if(start<0||end<0||source.split(token).length!==2)
+  throw Error('Unsupported original getter version');
+const originalFunction=source.slice(start,end+1);
+const inputs=[
+  'Decimal','a0_0x4acd01','a0_0x4dab4d','a0_0x140ab5',
+  'a0_0x1f7a9e','getPrestigePointsFromStatUpgrades',
+  'a0_0x15467f','a0_0x39b1fd','a0_0x573bbc',
+  'a0_0x46929f','a0_0x2d40b4','a0_0x2c3c94',
+  'a0_0x3cfa97','a0_0x3a7447','a0_0x5ddff0',
+  'a0_0x340403','a0_0xbf496a','renderNumber',
+  'document','getAvailableAscensionPoints'
+];
+if(!originalFunction.includes('prestigePointsFromPreviousLayer')||
+   !originalFunction.includes('getPrestigePointsFromStatUpgrades')||
+   !originalFunction.includes('new Decimal(0.125)')||
+   !originalFunction.includes('a0_0x46929f'))
+  throw Error('Unsupported numeric getter shape');
+
+// Deliberately execute the EXACT original getter body. Only its direct
+// external dependencies are passed in. The independent kernel computes
+// its own multipliers, coefficients, perk effects, reward recurrence,
+// cooldowns and progression from the compact numeric state.
+function referenceGetter(state){
+  const zero=new Decimal(0),one=new Decimal(1),two=new Decimal(2);
+  const ascent=state.ascension;
+  let discount=null,baseCount=null,offset=null;
+  const countAt=(col,begin=0)=>{
+    let n=0;
+    for(let i=begin;i<(ascent?.length||0);i++)
+      if(ascent[i]?.[col]==1)n++;
+    return n;
+  };
+  const helper={
+    a0_0x15467f:i=>state.trials?.[i]??0,
+    a0_0x573bbc:()=>offset??(offset=countAt(10,2)),
+    a0_0x46929f:i=>{
+      if(ascent===undefined)return new Decimal(i);
+      if(discount===null)discount=countAt(7);
+      const n=new Decimal(i).minus(discount);
+      return n.cmp(one)<0?one:n;
+    },
+    a0_0x2d40b4:()=>{
+      let result=new Decimal(0.8);
+      if(ascent===undefined)return result;
+      if(baseCount===null)baseCount=countAt(8);
+      if(baseCount>0)
+        result=result.pow(new Decimal(0.97).pow(baseCount));
+      return result;
+    },
+    a0_0x39b1fd:(i,add=false)=>{
+      const factor=new Decimal(i===3?1.15:1.12)
+        .pow(helper.a0_0x573bbc());
+      return new Decimal(helper.a0_0x15467f(i))
+        .plus(add?1:0).times(factor);
+    },
+    a0_0x2c3c94:i=>i===17?state.armory17:false,
+    a0_0x3cfa97:()=>state.now,
+    a0_0x3a7447:(d,n)=>d.minus(d.dividedBy(new Decimal(n))
+      .floor().times(n)),
+    getPrestigePointsFromStatUpgrades:stat=>stat.cmp(zero)<=0?
+      zero:stat.pow(new Decimal(2.5)).floor()
+  };
+  const game={
+    level:new Decimal(state.level),
+    prestige:state.rows,
+    ascension:ascent,
+    ascentionStartTime:state.now-100000,
+    trials:state.trials,
+    armory:[],
+    options:[0,1]
+  };
+  const args=[
+    Decimal,game,zero,one,two,
+    helper.getPrestigePointsFromStatUpgrades,
+    helper.a0_0x15467f,helper.a0_0x39b1fd,helper.a0_0x573bbc,
+    helper.a0_0x46929f,helper.a0_0x2d40b4,helper.a0_0x2c3c94,
+    helper.a0_0x3cfa97,helper.a0_0x3a7447,false,
+    ()=>false,()=>new Decimal('1e5'),x=>String(x),
+    {getElementById:()=>({innerHTML:''})},()=>[]
+  ];
+  const snippet='let prestigePointsFromCurrentLayer,prestigePointsFromPreviousLayer,'+
+    'availablePrestigePointsForLayer;'+
+    (state.gdbgDefined?'let gdbg=false;':'')+
+    originalFunction+'return getAvailablePrestigePoints();';
+  return new Function(...inputs,snippet)(...args);
+}
+
+const values=[
+  0,1,2,3,7,17,50,51,99,100,101,
+  0.125,0.9999999999,12345.625,'1e-14','1e30','1e90',
+  '1e500','1e1000',
+  Decimal.fromComponents(1,2,15),
+  Decimal.fromComponents(1,2,70),
+  Decimal.fromComponents(1,3,6)
+].map(x=>new Decimal(x));
+let randomSeed=0x9fac17c5;
+function rand(){
+  randomSeed=(Math.imul(randomSeed,1664525)+1013904223)>>>0;
+  return randomSeed/4294967296;
+}
+const sample=()=>new Decimal(values[Math.floor(rand()*values.length)]);
+const numeric=thing=>({
+  sign:thing.sign,layer:thing.layer,mag:thing.mag
+});
+function fixture(i){
+  const numberOfRows=i%19===0?0:1+Math.floor(rand()*48);
+  const now=10000+i*13;
+  const rows=Array.from({length:numberOfRows},(_,index)=>{
+    const row=Array(19).fill(0);
+    row[0]=sample();
+    for(let slot=1;slot<=5;slot++)row[slot]=sample();
+    // Exercise cooldown on existing layers and normal recovery.
+    row[18]=i%4===0?now:i%4===1?now-0.5:now-10000;
+    return row;
+  });
+  const aRows=i%6===0?undefined:
+    Array.from({length:1+Math.floor(rand()*10)},(_,index)=>{
+      const row=Array(11).fill(0);
+      row[7]=Math.floor(rand()*2);
+      row[8]=Math.floor(rand()*2);
+      row[10]=index>=2?Math.floor(rand()*2):0;
+      return row;
+    });
+  const trials=i%3===0?undefined:Array(6).fill(0);
+  if(trials)trials[5]=i%4===0?1:i%7===0?4:0;
+  const armory17=i%2===0;
+  const level=i%5===0?sample():i%5===1?new Decimal(110):
+    i%5===2?new Decimal(1000):i%5===3?
+    new Decimal('1e30'):new Decimal(200);
+  return {rows,ascension:aRows,trials,armory17,level,
+    now,gdbgDefined:i%13===0};
+}
+let comparisons=0,withAscension=0,noAscension=0;
+let maxComputedRows=0,withCooldown=0,eligibleAuto=0;
+for(let i=0;i<320;i++){
+  const state=fixture(i);
+  if(state.ascension===undefined)noAscension++;else withAscension++;
+  if(i%4===0||i%4===1)withCooldown++;
+  const rows=state.rows;
+  const exactRows=rows.map(row=>Array.from({length:6},(_,j)=>
+    numeric(row[j])));
+  const columns=new PrestigeColumns(rows,Decimal,exactRows);
+  const expected=referenceGetter(state);
+  const computed=computeAvailablePrestigePoints(columns,state);
+  if(computed.length!==expected.length)
+    throw Error('REWARD_LENGTH_MISMATCH '+JSON.stringify({
+      i,expected:expected.length,actual:computed.length,
+      rows:rows.length,armory17:state.armory17,now:state.now,
+      ascensionRows:state.ascension?.length
+    }));
+  for(let j=0;j<expected.length;j++){
+    const a=expected[j],b=computed[j];
+    if(!b||!Object.is(a.sign,b.sign)||
+       !Object.is(a.layer,b.layer)||!Object.is(a.mag,b.mag)||
+       JSON.stringify(a)!==JSON.stringify(b))
+      throw Error('REWARD_COMPONENT_MISMATCH '+JSON.stringify({
+        i,j,expected:numeric(a),actual:b&&numeric(b),
+        wireA:JSON.stringify(a),wireB:b&&JSON.stringify(b),
+        rows:rows.length,ascensionRows:state.ascension?.length,
+        level:JSON.stringify(state.level),armory17:state.armory17,
+        trials:state.trials
+      }));
+    comparisons++;
+  }
+  maxComputedRows=Math.max(maxComputedRows,computed.length);
+  const layer=rows.length?Math.floor(rand()*rows.length):0;
+  const options= i%7===0?[0,1]:[0,0];
+  const manualEligibility=expected[layer]!==undefined;
+  const referenceAuto=(new Decimal(state.level).cmp(new Decimal(1))>0||
+      options[1]==1) && expected[layer]!==undefined &&
+      expected[layer].cmp(new Decimal(0))>0;
+  const candidateAuto=canSplitAutoPrestige(computed,layer,state.level,
+    options,Decimal);
+  if(referenceAuto!==candidateAuto)
+    throw Error('ELIGIBILITY_MISMATCH '+JSON.stringify({i,layer}));
+  if(referenceAuto)eligibleAuto++;
+}
+console.log('ORIGINAL_PRESTIGE_REWARD_PASS',JSON.stringify({
+  scenarios:320,decimalComponentsExact:true,wireExact:true,
+  comparedRewards:comparisons,withAscension,noAscension,
+  withCooldown,maxComputedRows,eligibleAuto,
+  source:'actual gniller-literals.js getAvailablePrestigePoints',
+  independentKernel:'kernel/prestige-rewards.js',
+  note:'Numeric return values, not getter incidental UI/armory effects; exact game Decimal backend'
+}));
