@@ -55,5 +55,6 @@ Implement and verify game rules before optimizing them. Preserve the original en
 
 - Step 1: the plan now records the public `main` reference as `6cc90591fe46a917b384b38a629786c6ed4c5b2d` and the experimental PR #9 head as `6eab915f0e6b5e501088b9c880546113e8bd45dd`. `docs/new-engine-stage1.md` records benchmark configurations and exact-state evidence.
 - Step 2: the event-by-event buyer oracle and deterministic synthetic fixtures are present. Expand coverage with advanced Ascension, Trials, bonuses and 24-hour scenarios as fixtures are established.
-- Step 3: in progress. The live Prestige adapter now reuses a single SoA workspace and its typed buffers between transitions. It refreshes live rows at each boundary because the original buyer still owns and changes the state. Full persistent ownership and serialization remain open.
-- Steps 4–16: pending.
+- Step 3: in progress. The live Prestige adapter reuses a single SoA workspace and typed buffers between transitions. The Prestige state can serialize rows with exact Decimal components and sparse metadata. A test runs 300 layer transitions on one instance, then reloads and compares the serialized rows. Full game-state ownership and final-save serialization remain open.
+- Step 4: partially verified for Prestige rows. The live adapter reuses the same columns across transitions. It refreshes from the original rows at each boundary until the buyer also writes to internal state.
+- Steps 5–16: pending.

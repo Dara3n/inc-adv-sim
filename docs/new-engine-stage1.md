@@ -59,6 +59,11 @@ active rows at each boundary, including their sparse metadata, because
 the original buyer can modify rows between calls. The live game state
 still owns those writes.
 
+The columns serialize their six Decimal slots together with sparse row
+metadata. A test applies 300 new-layer transitions to one state instance,
+then reloads its serialized rows and compares Decimal components and
+metadata.
+
 On the synthetic six-hour Armory case, three alternating pairs against
 the previous core took median times of 10.34 and 10.00 seconds. The five
 checkpoint hashes matched in every pair. The updated core also matched

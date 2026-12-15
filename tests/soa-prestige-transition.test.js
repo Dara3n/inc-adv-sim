@@ -40,6 +40,30 @@ test('new-layer SoA grows without losing previous binary components',()=>{
   assert.deepEqual(options[21][79],[-1,1,1,1,1,1]);
   assert.equal(columns.row(79)[18],96);
 });
+test('one Prestige state survives 300 transitions and serializes sparse metadata',()=>{
+  const columns=new PrestigeColumns([],D);
+  const options=[];
+  for(let upper=0;upper<300;upper++){
+    columns.appendNewLayer(components(new D(upper+1)),
+      [upper%2===0,upper%3===0,false,false],
+      {now:upper*1000,options});
+    if(upper>0)columns.resetLower(upper,'auto',{upperFlagDefined:false});
+  }
+  assert.equal(columns.length,300);
+  assert.ok(columns.sign.length>=300*6);
+  assert.equal(columns.row(299)[18],299000);
+  assert.equal(columns.row(299).includes(undefined),true);
+  const serialized=columns.serializeRows();
+  assert.equal(serialized.length,300);
+  assert.ok(serialized[0][0] instanceof D);
+  assert.equal(15 in serialized[299],false);
+  assert.equal(16 in serialized[299],false);
+  assert.equal(serialized[299][18],299000);
+  const restored=new PrestigeColumns(serialized,D);
+  assert.deepEqual(restored.serializeRows().map(row=>row.map(
+    value=>value instanceof D?components(value):value)),
+    serialized.map(row=>row.map(value=>value instanceof D?components(value):value)));
+});
 test('manual prestige option initialization does not overwrite existing data',()=>{
   const columns=new PrestigeColumns([],D),opts=[];
   columns.appendNewLayer(components(new D(1)),[false,false,false,false],

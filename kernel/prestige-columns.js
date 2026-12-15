@@ -191,6 +191,13 @@ class PrestigeColumns {
 
   rows() { return Array.from({length:this.length},(_,i)=>this.row(i)); }
 
+  serializeRows() {
+    return Array.from({length:this.length},(_,row)=>{
+      const values=Array.from({length:6},(_,slot)=>this.decimal(row,slot));
+      return values.concat(this.tail[row]);
+    });
+  }
+
   /**
    * Independently execute ONLY the contiguous lower-row reset portion
    * of the original prestige/manual and split auto-prestige routines.
