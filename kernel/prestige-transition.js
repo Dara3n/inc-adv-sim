@@ -160,7 +160,8 @@ function attemptManualPrestigeCore(columns,upper,context) {
     lowerRowsReset:reset?.lowerRows??0,transfers:reset?.transfers??false};
 }
 
-function tryLivePrestigeCore(mode,upper,gameState,Decimal,zero,reward,runtime,settings){
+function tryLivePrestigeCore(mode,upper,gameState,Decimal,zero,reward,runtime,settings,
+  readColumns=PrestigeColumns.fromLiveRows){
   const rows=gameState.prestige??[];
   if(!Array.isArray(rows)||!Number.isInteger(upper)||upper<0||upper>rows.length||
      !Array.isArray(gameState.heroes)||!Array.isArray(gameState.combatLog)||
@@ -176,7 +177,7 @@ function tryLivePrestigeCore(mode,upper,gameState,Decimal,zero,reward,runtime,se
        (gameState.stats!==undefined&&!Array.isArray(gameState.stats))||
        (gameState.perks?.[11]==1&&typeof gameState.perkPoints?.cmp!=='function'))return false;
   }
-  const columns=PrestigeColumns.fromLiveRows(rows,Decimal);
+  const columns=readColumns(rows,Decimal);
   if(!columns)return false;
   const context={
     ...settings,gameState,runtime,referenceReward:reward

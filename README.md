@@ -29,7 +29,10 @@ El programa imprime líneas `BENCH` con horas simuladas, tiempo real y un resume
 node --test tests/smoke.test.js
 ```
 
-El test requiere que exista un `save.txt` local. El flujo de CI solo comprueba sintaxis y carga del script porque no incluye archivos de partidas privadas ni el código fuente del juego.
+Las pruebas que usan una partida privada requieren un `save.txt` local.
+El CI de Node.js 22 y 24 descarga y verifica la versión pública fijada del
+juego, genera el motor y compara transiciones, recompensas y oleadas de
+compra con partidas sintéticas.
 
 ## Precauciones
 

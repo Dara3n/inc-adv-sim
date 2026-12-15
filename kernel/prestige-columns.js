@@ -28,22 +28,42 @@ class PrestigeColumns {
 
     this.Decimal = Decimal;
     this.length = rows.length;
-    const capacity = rows.length * 6;
-    this.sign = new Float64Array(capacity);
-    this.layer = new Float64Array(capacity);
-    this.mag = new Float64Array(capacity);
-    this.wire = keepWire ? new Array(capacity) : null;
-    this.tail = new Array(rows.length);
+    this.sign = new Float64Array(0);
+    this.layer = new Float64Array(0);
+    this.mag = new Float64Array(0);
+    this.wire = keepWire ? new Array(rows.length*6) : null;
+    this.tail = [];
+    this.loadRows(rows,componentRows,rows.length);
+  }
 
-    for (let i = 0; i < rows.length; i++) {
+  reserve(rows) {
+    const capacity=this.sign.length;
+    if(capacity>=rows*6)return;
+    const size=Math.max(rows*6,capacity*2,24);
+    for(const field of ['sign','layer','mag']){
+      const next=new Float64Array(size);
+      next.set(this[field]);
+      this[field]=next;
+    }
+  }
+
+  loadRows(rows,componentRows,length) {
+    this.reserve(length);
+    this.length=length;
+    for (let i = 0; i < length; i++) {
       const row = rows[i];
       if (!Array.isArray(row) || row.length < 19)
         throw new TypeError('Invalid Prestige row '+i+' (needs 19 slots)');
-      this.tail[i] = row.slice(6);
+      const tail=this.tail[i]??=[];
+      tail.length=row.length-6;
+      for(let j=6;j<row.length;j++){
+        if(j in row)tail[j-6]=row[j];
+        else delete tail[j-6];
+      }
       for (let j = 0; j < 6; j++) {
         const id = this.index(i,j), cell = row[j];
         const d = componentRows === null
-          ? new Decimal(cell)
+          ? new this.Decimal(cell)
           : componentRows[i]?.[j];
         if (!d || typeof d.sign !== 'number' ||
             typeof d.layer !== 'number' || typeof d.mag !== 'number')
@@ -54,6 +74,7 @@ class PrestigeColumns {
         if(this.wire)this.wire[id] = cell;
       }
     }
+    this.tail.length=length;
   }
 
   index(row,slot) {
@@ -125,15 +146,7 @@ class PrestigeColumns {
     const upper=this.length;
     if(upper>0&&options!==null&&!Array.isArray(options))
       throw new TypeError('Expected options array');
-    const formerCapacity=this.sign.length;
-    if(formerCapacity<(upper+1)*6){
-      const size=Math.max((upper+1)*6,formerCapacity*2,24);
-      for(const field of ['sign','layer','mag']){
-        const next=new Float64Array(size);
-        next.set(this[field]);
-        this[field]=next;
-      }
-    }
+    this.reserve(upper+1);
     const zero=new this.Decimal(0);
     const points=new this.Decimal(0);
     points.sign=reward.sign;
@@ -294,10 +307,26 @@ function writeLiveLowerReset(columns,upper,rows,zero,transfers){
   }
 }
 
-function resetLivePrestigeRows(mode,upper,rows,Decimal,zero){
+// One workspace per simulator. Refresh from live rows at every handoff
+// because the original buyer can change rows between compact transitions.
+function createLivePrestigeColumns(){
+  let columns;
+  return (rows,Decimal,length=rows.length)=>{
+    try{
+      if(columns?.Decimal!==Decimal)columns=new PrestigeColumns([],Decimal,[],false);
+      columns.loadRows(rows,rows,length);
+      return columns;
+    }catch(error){
+      if(error instanceof TypeError)return null;
+      throw error;
+    }
+  };
+}
+
+function resetLivePrestigeRows(mode,upper,rows,Decimal,zero,readColumns=createLivePrestigeColumns()){
   if(!Array.isArray(rows)||!Number.isInteger(upper)||upper<=0||upper>=rows.length)
     return false;
-  const columns=PrestigeColumns.fromLiveRows(rows.slice(0,upper+1),Decimal);
+  const columns=readColumns(rows,Decimal,upper+1);
   if(!columns)return false;
   const {transfers}=columns.resetLower(upper,mode);
   writeLiveLowerReset(columns,upper,rows,zero,transfers);
@@ -305,4 +334,4 @@ function resetLivePrestigeRows(mode,upper,rows,Decimal,zero){
 }
 
 module.exports={PrestigeColumns,checkResetSlice,checkUpperRewardSlice,
-  resetLivePrestigeRows,writeLiveLowerReset};
+  createLivePrestigeColumns,resetLivePrestigeRows,writeLiveLowerReset};

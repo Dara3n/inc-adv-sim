@@ -3,7 +3,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process');
-const {PrestigeColumns,checkResetSlice,resetLivePrestigeRows}=require('../kernel/prestige-columns.js');
+const {PrestigeColumns,checkResetSlice,createLivePrestigeColumns,resetLivePrestigeRows}=
+  require('../kernel/prestige-columns.js');
 
 class MockDecimal {
   constructor(input=0) {
@@ -128,6 +129,25 @@ test('live reset uses numeric components without invoking serialization',()=>{
   assert.equal(rows[0][0].number,rows[1][0].number);
   assert.equal(rows[0][1].number,0);
   assert.equal(rows[0][18],rows[2][18]);
+});
+test('live workspace reuses its columns and refreshes changed rows and sparse metadata',()=>{
+  const rows=fixture(4,1).map(row=>row.map((value,slot)=>slot<6?new MockDecimal(value):value));
+  const read=createLivePrestigeColumns();
+  const first=read(rows,MockDecimal);
+  const buffer=first.mag;
+  rows[2][0]=new MockDecimal(125);
+  delete rows[2][16];
+  assert.equal(read(rows,MockDecimal,3),first);
+  assert.equal(first.mag,buffer);
+  assert.equal(first.length,3);
+  assert.equal(first.decimal(2,0).number,125);
+  assert.equal(10 in first.tail[2],false);
+  rows[1][1]=null;
+  assert.equal(read(rows,MockDecimal),null);
+  rows[1][1]=new MockDecimal(17);
+  assert.equal(read(rows,MockDecimal),first);
+  assert.equal(first.decimal(1,1).number,17);
+  assert.equal(first.length,4);
 });
 test('reset probe wraps the real loop boundary, not the enclosing function',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ia-reset-slice-test-'));

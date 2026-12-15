@@ -92,6 +92,8 @@ context.self = context;
 
 const soaPrestige=process.env.SOA_PRESTIGE_CORE==='1';
 const soaResetCounts=process.env.SOA_RESET==='1'?{manual:0,auto:0,manualCores:0,autoCores:0}:null;
+const readLivePrestigeColumns=soaResetCounts?
+  require('../kernel/prestige-columns.js').createLivePrestigeColumns():null;
 if(soaPrestige&&(!soaResetCounts||process.env.NO_PANEL!=='1'))
   throw new Error('SOA_PRESTIGE_CORE=1 requires SOA_RESET=1 and NO_PANEL=1');
 if(soaResetCounts){
@@ -101,7 +103,7 @@ if(soaResetCounts){
     throw new Error('SOA_RESET=1 requires UI=0, SKIP_PRESTIGE_UI=1 and compatible source flags');
   const {resetLivePrestigeRows}=require('../kernel/prestige-columns.js');
   context.__soaPrestigeReset=(mode,...args)=>{
-    const applied=resetLivePrestigeRows(mode,...args);
+    const applied=resetLivePrestigeRows(mode,...args,readLivePrestigeColumns);
     if(applied)soaResetCounts[mode]++;
     return applied;
   };
@@ -613,7 +615,7 @@ if (process.env.NO_STATS_PANEL === '1') {
 if(soaPrestige){
   const {tryLivePrestigeCore}=require('../kernel/prestige-transition.js');
   context.__soaPrestigeCore=(mode,upper,...args)=>{
-    const applied=tryLivePrestigeCore(mode,upper,...args);
+    const applied=tryLivePrestigeCore(mode,upper,...args,readLivePrestigeColumns);
     if(applied){
       if(upper>0)soaResetCounts[mode]++;
       soaResetCounts[mode+'Cores']++;

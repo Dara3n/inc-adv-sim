@@ -53,6 +53,18 @@ reconstruction. The live Prestige transitions read and update the typed
 columns without serializing slots inside the kernel. They project the
 updated Decimal values back to the original engine at the call boundary.
 
+The simulator keeps one column workspace across live Prestige transitions
+and reuses its typed arrays until capacity must grow. It refreshes the
+active rows at each boundary, including their sparse metadata, because
+the original buyer can modify rows between calls. The live game state
+still owns those writes.
+
+On the synthetic six-hour Armory case, three alternating pairs against
+the previous core took median times of 10.34 and 10.00 seconds. The five
+checkpoint hashes matched in every pair. The updated core also matched
+the reference before and after all 72,579 root buyer waves, including
+225 split-auto transitions handled by the core.
+
 ## No-local-work source integration
 
 The new `.github/workflows/public-game-integration.yml` checks out

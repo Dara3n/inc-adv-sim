@@ -71,11 +71,11 @@ if(process.argv[2]==='--fixture'){
       ['armory',['chain','soa','core','layer-one','stat-cost-cache','headless','tuned','tuned-power','tuned-rewards']]
     ]){
       for(const variant of variants){
-        const longChain=name==='armory'&&variant==='chain';
+        const longRun=name==='armory'&&(variant==='chain'||variant==='core');
         const output=execute([compare],{
           GAME_DIR:gameDir,SAVE_FILE:path.join(temp,name+'.json'),
-          HOURS:longChain?'1':'0.02',RNG_SEED:'8128',
-          TRACE_MAX:longChain?'25000':'1000',BUY_VARIANT:variant,
+          HOURS:longRun?'1':'0.02',RNG_SEED:'8128',
+          TRACE_MAX:longRun?'25000':'1000',BUY_VARIANT:variant,
           KEEP_TRACE:'0',DIRECT_CONTEXT:'0'
         });
         const line=output.split('\n').find(line=>line.startsWith('PASS '));
