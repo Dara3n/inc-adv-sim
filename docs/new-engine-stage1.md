@@ -1,14 +1,17 @@
 # New simulation engine — stage 1: independent lower-reset transition
 
-**Status: source-verified compact Prestige recurrence, existing-layer split-auto saved-state resets, new-layer initialization, and manual unlock clock/stat bookkeeping on Node 22/24. Full game/buyer/tick equivalence and speed gains remain pending.**
+The compact Prestige transitions now run in the headless simulator
+alongside the original buyer. The corrected optimized chain matched the
+original over 72,579 root buyer waves and 225 recursive waves in the
+six-hour Armory 17 synthetic case. The buyer and combat loop still depend
+on the original engine.
 
 ## Why this architecture exists
 
-The original browser game's late-game engine is already approximately
-×2500 real-time, and microoptimizations after the optimized baseline
-have not produced reproducible whole-game gains. Repeated transforms
-on minified source also risk optimizing code that has already changed:
-the epoch-key experiment (#8) failed its exact source guard because
+Earlier late-game runs reached approximately ×2500 real time, with
+inconsistent whole-game gains from the first microoptimizations. Repeated
+transforms on minified source can target code that has already changed.
+The epoch-key experiment (#8) failed its exact source guard because
 `hoist-prestige-table-keys.js` had already moved String key
 construction outside the Prestige layer loop.
 
@@ -45,10 +48,10 @@ Decimal binary64 components are captured directly from the real
 runtime. **We do not reconstruct inputs from their JSON strings**,
 which can round the magnitude and change game decisions.
 
-The first implementation stores original JSON slot encodings alongside
-the typed components, solely for byte-equivalent checkpoint
-reconstruction. Removing this duplication requires a later
-fully standalone serializer.
+Recorded checkpoints retain the original JSON slot encodings for exact
+reconstruction. The live Prestige transitions read and update the typed
+columns without serializing slots inside the kernel. They project the
+updated Decimal values back to the original engine at the call boundary.
 
 ## No-local-work source integration
 
@@ -349,12 +352,112 @@ internally resolved perk flags and verifying clock advancement and the
 post-advance new-row timestamp. A generic independent test in
 \`tests/soa-manual-unlock-clock.test.js\` also covers fail-closed paths.
 
-This verifies the **clock/stats subcomponent** independently.
-The complete manual Prestige function, including confirmation,
-non-Prestige field resets, time-offset interactions and auto-buy,
-is still not ported. An integrated manual-unlock differential
-that compares all saved game state after the full action is the
-next correctness milestone.
+## Stage 7: integrated manual Prestige through the lower-layer resets
+
+`attemptManualPrestigeCore` composes the reward calculation, respawn,
+existing-layer reward or new-layer initialization, and lower-layer
+resets. A new layer advances the unlock clock before the kernel stamps
+the new layer and all reset layers. The original hero reset leaves the
+shared index at the hero count, so a save with 23 heroes exercises the
+special stat reset during an unlock.
+
+`tools/verify-original-full-auto-prestige.js` compares SHA-256 of the
+entire serialized fixture after the original manual function reaches its
+first post-reset callback. Both paths use the same reward input for
+this comparison. `tools/verify-original-prestige-rewards.js` checks
+reward calculation separately. The manual comparison covers existing
+layers, new layers, missing rewards, and reset transfers, plus the
+binary Decimal components and transient combat values. It also checks
+that invalid unlock inputs leave the compact and saved state intact.
+
+## Stage 8: Prestige inside live buyer waves
+
+`SOA_RESET=1` selects a generated engine that runs the compact lower
+reset at the original call sites. `SOA_PRESTIGE_CORE=1` also attempts the
+compact manual and split-auto Prestige effects after the original action
+checks. The compact path verifies the original reward before applying
+its results to the live rows. Unsupported inputs or a different reward
+leave those effects to the reference path. Both paths use the existing
+post-reset cache refresh, time accounting and recursive buyer.
+
+The public integration tests use deterministic synthetic saves. They
+compare the entire save before and after each root buyer wave and
+require that the appropriate compact path ran. The recursive scenario
+exercises a manual Prestige unlock. The Armory 17 scenario exercises
+split-auto Prestige. Both reported identical full save hashes with the
+compact engine enabled.
+
+In the six-hour Armory 17 run, the compact core handled all 225
+automatic Prestige transitions. The before and after hashes matched
+at every root buyer wave.
+
+The reward test now compares the generated reuse optimization with the
+original computation. Caching individual stat costs preserves the order
+of each addition. The previous grouped sum rounded a layer reward
+differently in the source-level test.
+
+The longer comparison exposed a stale Prestige cache when a recursive
+buyer changed the rows within the same simulation step. The cache now
+checks the internal clock and the numeric inputs read by the Prestige
+query. Each caller gets a separate rewards array because the buyer can
+zero individual entries. Cache hits also refresh Ascension statistics
+whenever the source query would do so.
+
+`FAST_COST_LAYER1=1` uses the pinned Decimal library's arithmetic order
+for positive, normalized layer-one stat costs and retains the original
+calculation for other values. The test compares over 100,000 inputs
+through that path, including the floating-point overflow boundary.
+It also matched all 72,579 waves in the six-hour Armory 17 synthetic
+case. Two paired runs on the corrected chain had medians of 10.38 and
+9.52 seconds with matching hashes at every checkpoint. The feature
+remains opt-in while it is evaluated on other saves.
+
+`CACHE_STAT_COST=1` stores up to 4,096 stat costs. Each lookup checks
+the exact magnitude and layer, including when two values map to the
+same slot. Two paired runs matched the original hashes and took a
+median of 11.55 seconds without the cache and 11.08 seconds with it.
+It also matched all 72,579 waves and remains opt-in.
+
+Enabling the compact core, the layer-one calculation and the stat-cost
+cache together preserved all five checkpoint hashes across two pairs
+of runs. Both medians rounded to 11.77 seconds. This combined setting
+showed no overall time saving in the Armory 17 synthetic case.
+
+## Benchmark with the local save
+
+With Node.js 24.18.0, two alternating pairs in the direct context
+reached a median of 15.52 seconds for the corrected reference and 12.00
+seconds with `--tuned` over six simulated hours. The five checkpoint
+hashes matched in each pair. The original, corrected reference and tuned
+chain also matched before and after all 18,262 root buyer waves. The tuned
+preset applies the Decimal
+shortcuts for scalar operations and already normalized components. It
+also skips the Ascension progress display calculation, reuses the
+previous multibuy cost and enables the layer-one cost path.
+The fast Ascension cache checks its inputs directly, including the layer
+modifier in slot 11, while preserving the original statistics updates.
+
+`--tuned-power` compares `--tuned` with `FAST_DECIMAL_POW=1` added.
+The shortcut evaluates common positive powers on Decimal layers zero
+through two in the same arithmetic order as the pinned library, including
+promotion on overflow. Three alternating six-hour pairs with the local
+save and direct context took median times of 12.34 seconds for `tuned` and
+10.75 seconds for `tuned-power` (2,009 times real time). All five state
+hashes matched in each pair. The comparison also matched before and after
+all 18,262 root buyer waves in the six-hour run and all 3,087 root waves
+in a one-hour run with a different RNG seed.
+
+`--tuned-rewards` adds `CACHE_REWARD_FACTORS=1` to `--tuned-power`.
+It reuses Ascension age factors by row and exact elapsed time, preserving
+the original order of multiplications. The Ascension denominator and
+scale tables check the exact Decimal components of their modifiers before
+reusing layer values. The existing Prestige denominator cache stores the
+reciprocal used by Decimal division. Division by 100 also reuses its
+reciprocal. Three alternating six-hour pairs with the local save took
+median times of 10.17 seconds for `tuned-power` and 8.97 seconds for
+`tuned-rewards` (2,408 times real time). All five state hashes matched in
+each pair. The state matched before and after all 18,262 root buyer waves
+and all 3,087 root waves in a one-hour run with a different RNG seed.
 
 ---
 
@@ -419,10 +522,10 @@ Never commit generated game sources, save.txt, or trace files.
    inside the candidate rather than using caller-supplied flags.
 3. Saved-state split-auto Prestige core (respawn, experience,
    hero multiplier, first-floor enemies, logs) is now source-tested.
-   Extend the candidate with the remaining post-grant helper side
-   effects, manual-new-layer non-Prestige effects and remaining tick
-   runtime, then require full-save equality after complete event steps.
-   Manual clock/stat bookkeeping is already source-verified in isolation.
+   The manual Prestige core also matches the saved-state hash through
+   the lower-layer resets. Extend the candidate through the post-grant
+   helpers and remaining tick runtime, then require full-save equality
+   after complete event steps.
 4. Port the complete auto-buyer purchase loop (including trial 17),
    recursive resets and automatic new-layer unlocks. Compare full
    save SHA-256 after every root buyer wave.

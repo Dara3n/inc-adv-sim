@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process');
-const {PrestigeColumns,checkResetSlice}=require('../kernel/prestige-columns.js');
+const {PrestigeColumns,checkResetSlice,resetLivePrestigeRows}=require('../kernel/prestige-columns.js');
 
 class MockDecimal {
   constructor(input=0) {
@@ -111,6 +111,23 @@ test('input and mode validation fails closed',()=>{
   assert.throws(()=>columns.resetLower(8,'manual'),RangeError);
   assert.throws(()=>columns.resetLower(2,'other'),TypeError);
   assert.throws(()=>new PrestigeColumns([[1,2,3]],MockDecimal),TypeError);
+});
+test('live reset leaves legacy rows for the original reset loop',()=>{
+  const rows=fixture(3,1).map(row=>row.map((value,slot)=>slot<6?new MockDecimal(value):value));
+  rows[0].length=18;
+  const before=JSON.stringify(rows);
+  assert.equal(resetLivePrestigeRows('manual',2,rows,MockDecimal,new MockDecimal(0)),false);
+  assert.equal(JSON.stringify(rows),before);
+});
+test('live reset uses numeric components without invoking serialization',()=>{
+  class LiveDecimal extends MockDecimal {
+    toJSON(){throw Error('Live slots are not serialized');}
+  }
+  const rows=fixture(3,1).map(row=>row.map((value,slot)=>slot<6?new LiveDecimal(value):value));
+  assert.equal(resetLivePrestigeRows('manual',2,rows,LiveDecimal,new LiveDecimal(0)),true);
+  assert.equal(rows[0][0].number,rows[1][0].number);
+  assert.equal(rows[0][1].number,0);
+  assert.equal(rows[0][18],rows[2][18]);
 });
 test('reset probe wraps the real loop boundary, not the enclosing function',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ia-reset-slice-test-'));

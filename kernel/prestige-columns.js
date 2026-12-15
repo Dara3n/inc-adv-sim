@@ -6,11 +6,20 @@
  * live Prestige slots per row in contiguous Float64Arrays; it does NOT
  * proxy game objects or call any original game function.
  *
- * The "wire" values are retained only for precise differential testing
- * and checkpoint export. A future complete engine can eliminate them.
+ * Recorded checkpoints retain their original serialized slot values.
+ * Live transitions read and write the numeric columns directly.
  */
 class PrestigeColumns {
-  constructor(rows, Decimal, componentRows = null) {
+  static fromLiveRows(rows,Decimal){
+    try{
+      return new PrestigeColumns(rows,Decimal,rows,false);
+    }catch(error){
+      if(error instanceof TypeError)return null;
+      throw error;
+    }
+  }
+
+  constructor(rows, Decimal, componentRows = null, keepWire = true) {
     if (!Array.isArray(rows) || typeof Decimal !== 'function')
       throw new TypeError('Expected JSON prestige rows and a Decimal constructor');
     if (componentRows !== null &&
@@ -23,7 +32,7 @@ class PrestigeColumns {
     this.sign = new Float64Array(capacity);
     this.layer = new Float64Array(capacity);
     this.mag = new Float64Array(capacity);
-    this.wire = new Array(capacity);
+    this.wire = keepWire ? new Array(capacity) : null;
     this.tail = new Array(rows.length);
 
     for (let i = 0; i < rows.length; i++) {
@@ -32,9 +41,9 @@ class PrestigeColumns {
         throw new TypeError('Invalid Prestige row '+i+' (needs 19 slots)');
       this.tail[i] = row.slice(6);
       for (let j = 0; j < 6; j++) {
-        const id = this.index(i,j), wire = row[j];
+        const id = this.index(i,j), cell = row[j];
         const d = componentRows === null
-          ? new Decimal(wire)
+          ? new Decimal(cell)
           : componentRows[i]?.[j];
         if (!d || typeof d.sign !== 'number' ||
             typeof d.layer !== 'number' || typeof d.mag !== 'number')
@@ -42,7 +51,7 @@ class PrestigeColumns {
         this.sign[id] = d.sign;
         this.layer[id] = d.layer;
         this.mag[id] = d.mag;
-        this.wire[id] = wire;
+        if(this.wire)this.wire[id] = cell;
       }
     }
   }
@@ -72,7 +81,7 @@ class PrestigeColumns {
     this.sign[id] = value.sign;
     this.layer[id] = value.layer;
     this.mag[id] = value.mag;
-    this.wire[id] = JSON.parse(JSON.stringify(value));
+    if(this.wire)this.wire[id] = JSON.parse(JSON.stringify(value));
   }
 
   // Standalone upper reward for split auto prestige: the original branch
@@ -162,7 +171,8 @@ class PrestigeColumns {
   row(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.length)
       throw new RangeError('Invalid row');
-    const prefix = Array.from({length:6},(_,j)=>this.wire[this.index(index,j)]);
+    const prefix = Array.from({length:6},(_,j)=>this.wire?
+      this.wire[this.index(index,j)]:this.decimal(index,j));
     return prefix.concat(this.tail[index]);
   }
 
@@ -274,4 +284,25 @@ function checkUpperRewardSlice(record, Decimal) {
   }
   return {ok:true,transition};
 }
-module.exports={PrestigeColumns,checkResetSlice,checkUpperRewardSlice};
+function writeLiveLowerReset(columns,upper,rows,zero,transfers){
+  const timestamp=rows[upper][18];
+  for(let i=0;i<upper;i++){
+    const row=rows[i];
+    row[0]=transfers?columns.decimal(i,0):zero;
+    for(let slot=1;slot<=5;slot++)row[slot]=zero;
+    row[18]=timestamp;
+  }
+}
+
+function resetLivePrestigeRows(mode,upper,rows,Decimal,zero){
+  if(!Array.isArray(rows)||!Number.isInteger(upper)||upper<=0||upper>=rows.length)
+    return false;
+  const columns=PrestigeColumns.fromLiveRows(rows.slice(0,upper+1),Decimal);
+  if(!columns)return false;
+  const {transfers}=columns.resetLower(upper,mode);
+  writeLiveLowerReset(columns,upper,rows,zero,transfers);
+  return true;
+}
+
+module.exports={PrestigeColumns,checkResetSlice,checkUpperRewardSlice,
+  resetLivePrestigeRows,writeLiveLowerReset};

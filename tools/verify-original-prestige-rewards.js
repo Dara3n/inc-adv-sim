@@ -11,15 +11,19 @@ const dir=path.resolve(process.argv[2]||'incremental-adventures');
 const Decimal=require(path.join(dir,'break_eternity.min.js'));
 const source=fs.readFileSync(path.join(dir,'gniller-literals.js'),'utf8');
 const token='function getAvailablePrestigePoints(';
-const start=source.indexOf(token),end=source.indexOf('}function ',start);
-if(start<0||end<0||source.split(token).length!==2)
-  throw Error('Unsupported original getter version');
-const uncappedFunction=source.slice(start,end+1);
 const loopAnchor='for(let _0x4001b8=0x1;_0x4001b8<Number["MAX_SAFE_INTEGER"];_0x4001b8++){';
-if(uncappedFunction.split(loopAnchor).length!==2)
-  throw Error('Unsupported original getter loop shape');
-const originalFunction=uncappedFunction.replace(
-  loopAnchor,loopAnchor+"if(_0x4001b8>600)throw Error('PRESTIGE_TEST_LAYER_SCAN_LIMIT');");
+function readGetter(text){
+  const start=text.indexOf(token),end=text.indexOf('}function ',start);
+  if(start<0||end<0||text.split(token).length!==2)
+    throw Error('Unsupported Prestige getter version');
+  const getter=text.slice(start,end+1);
+  if(getter.split(loopAnchor).length!==2)throw Error('Unsupported Prestige getter loop shape');
+  return getter.replace(loopAnchor,
+    loopAnchor+"if(_0x4001b8>600)throw Error('PRESTIGE_TEST_LAYER_SCAN_LIMIT');");
+}
+const originalFunction=readGetter(source);
+const reuseFile=path.join(dir,'gniller-reuse-bonus.js');
+const reuseFunction=fs.existsSync(reuseFile)?readGetter(fs.readFileSync(reuseFile,'utf8')):null;
 const inputs=[
   'Decimal','a0_0x4acd01','a0_0x4dab4d','a0_0x140ab5',
   'a0_0x1f7a9e','getPrestigePointsFromStatUpgrades',
@@ -27,7 +31,7 @@ const inputs=[
   'a0_0x46929f','a0_0x2d40b4','a0_0x2c3c94',
   'a0_0x3cfa97','a0_0x3a7447','a0_0x5ddff0',
   'a0_0x340403','a0_0xbf496a','renderNumber',
-  'document','getAvailableAscensionPoints'
+  'document','getAvailableAscensionPoints','getCachedPrestigeDenominator','getCachedPrestigeScale'
 ];
 if(!originalFunction.includes('prestigePointsFromPreviousLayer')||
    !originalFunction.includes('getPrestigePointsFromStatUpgrades')||
@@ -39,7 +43,7 @@ if(!originalFunction.includes('prestigePointsFromPreviousLayer')||
 // external dependencies are passed in. The independent kernel computes
 // its own multipliers, coefficients, perk effects, reward recurrence,
 // cooldowns and progression from the compact numeric state.
-function referenceGetter(state){
+function referenceGetter(state,getter=originalFunction){
   const zero=new Decimal(0),one=new Decimal(1),two=new Decimal(2);
   const ascent=state.ascension;
   let discount=null,baseCount=null,offset=null;
@@ -95,12 +99,17 @@ function referenceGetter(state){
     helper.a0_0x46929f,helper.a0_0x2d40b4,helper.a0_0x2c3c94,
     helper.a0_0x3cfa97,helper.a0_0x3a7447,false,
     ()=>false,()=>new Decimal('1e5'),x=>String(x),
-    {getElementById:()=>({innerHTML:''})},()=>[]
+    {getElementById:()=>({innerHTML:''})},()=>[],
+    (layer,power)=>helper.a0_0x46929f(layer).pow(two).pow(power),
+    (layer,base,power)=>{
+      const factor=base.pow(helper.a0_0x46929f(layer).sqrt());
+      return (factor.cmp(0.8)>0?new Decimal(0.8):factor).pow(power);
+    }
   ];
   const snippet='let prestigePointsFromCurrentLayer,prestigePointsFromPreviousLayer,'+
     'availablePrestigePointsForLayer;'+
     (state.gdbgDefined?'let gdbg=false;':'')+
-    originalFunction+'return getAvailablePrestigePoints();';
+    getter+'return getAvailablePrestigePoints();';
   return new Function(...inputs,snippet)(...args);
 }
 
@@ -217,10 +226,22 @@ function fixture(i){
     now,gdbgDefined:i%13===0,maxLayerScansForTests:600};
 }
 let comparisons=0,withAscension=0,noAscension=0;
+let reuseComparisons=0;
 let maxComputedRows=0,withCooldown=0,eligibleAuto=0;
 let entirePrestigeTransitions=0,appliedTransitions=0;
 let transitionRowsChecked=0;
 let transferTransitions=0,zeroTransferTransitions=0;
+function checkReusedCosts(state,expected,label){
+  if(!reuseFunction)return 0;
+  const actual=referenceGetter(state,reuseFunction);
+  if(actual.length!==expected.length)throw Error(`REUSED_COST_LENGTH_MISMATCH ${label}`);
+  for(let j=0;j<expected.length;j++){
+    const a=expected[j],b=actual[j];
+    if(!['sign','layer','mag'].every(key=>Object.is(a[key],b[key])))
+      throw Error('REUSED_COST_COMPONENT_MISMATCH '+JSON.stringify({label,row:j,expected:a,actual:b}));
+  }
+  return actual.length;
+}
 for(let i=0;i<320;i++){
   const state=fixture(i);
   if(state.ascension===undefined)noAscension++;else withAscension++;
@@ -230,6 +251,7 @@ for(let i=0;i<320;i++){
     numeric(row[j])));
   const columns=new PrestigeColumns(rows,Decimal,exactRows);
   const expected=referenceGetter(state);
+  reuseComparisons+=checkReusedCosts(state,expected,i);
   const computed=computeAvailablePrestigePoints(columns,state);
   if(computed.length!==expected.length)
     throw Error('REWARD_LENGTH_MISMATCH '+JSON.stringify({
@@ -285,6 +307,12 @@ for(let i=0;i<320;i++){
       }
     }
   }
+}
+for(const armory17 of [false,true]){
+  const row=Array(19).fill(0);
+  for(let slot=0;slot<=5;slot++)row[slot]=new Decimal(slot===0?'-1e20':slot===1?'1e6':0);
+  const state={rows:[row],level:new Decimal('1e10'),now:30000,armory17};
+  reuseComparisons+=checkReusedCosts(state,referenceGetter(state),`negative-balance-${armory17}`);
 }
 // Stateful sequence differential: keep the compact columns alive across
 // multiple events. Do NOT re-import each intermediate reference result.
@@ -351,7 +379,7 @@ if(statefulApplied===0)throw Error('No positive stateful Prestige events');
 
 console.log('ORIGINAL_PRESTIGE_REWARD_PASS',JSON.stringify({
   scenarios:320,decimalComponentsExact:true,wireExact:true,
-  comparedRewards:comparisons,withAscension,noAscension,
+  comparedRewards:comparisons,reuseComparisons,withAscension,noAscension,
   withCooldown,maxComputedRows,eligibleAuto,
   entirePrestigeTransitions,appliedTransitions,transitionRowsChecked,
   transferTransitions,zeroTransferTransitions,

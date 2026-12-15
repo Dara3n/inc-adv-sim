@@ -15,13 +15,13 @@
  * (UI, cache invalidation, later combat refresh) are not included. A separate source-level differential checks this
  * precise saved-state subset against the unmodified game functions.
  */
-function applySplitAutoGlobalCore(state,columns,{runtime=null}={}) {
+function applySplitAutoGlobalCore(state,columns,{runtime=null,renderedFloor='1',logTime}={}) {
   if(!state||!columns||!Array.isArray(state.heroes)||
      !Array.isArray(state.combatLog)||!state.highestFloor||
      typeof state.highestFloor.dividedBy!=='function')
     throw new TypeError('Expected saved hero, floor and combat-log state');
   if(state.options?.[8]!=0 && state.options?.[10]==0 &&
-     !Number.isFinite(state.lastTimeStamp))
+     !Number.isFinite(logTime??state.lastTimeStamp))
     throw new TypeError('Timestamped combat log requires lastTimeStamp');
   for(const hero of state.heroes){
     if(!hero||typeof hero!=='object')
@@ -40,12 +40,12 @@ function applySplitAutoGlobalCore(state,columns,{runtime=null}={}) {
   state.blessedCounter=0;
   if(state.options?.[8]!=0){
     let message='You\x27ve respawned at floor '+
-      '<span style="font-weight: 600;">1</span>';
+      '<span style="font-weight: 600;">'+renderedFloor+'</span>';
     if(state.options?.[10]==0){
       // The game's headless vm.Date() defaults to the input save's
       // lastTimeStamp. getHours/getMinutes/getSeconds use the process
       // timezone, just as the original library does.
-      const clock=new Date(state.lastTimeStamp);
+      const clock=new Date(logTime??state.lastTimeStamp);
       const two=n=>String(n).padStart(2,'0');
       message=two(clock.getHours())+':'+two(clock.getMinutes())+':'+
         two(clock.getSeconds())+' - '+message;

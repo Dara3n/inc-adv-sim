@@ -140,7 +140,13 @@ Para pruebas de velocidad elimina `HASH=1`: serializar el estado completo puede 
 
 ## Optimización experimental: caché intratick de puntos de prestigio
 
-`getAvailablePrestigePoints` se invoca varias veces en el mismo instante virtual. Con `CACHE_PRESTIGE=1`, el simulador memoriza **únicamente el último resultado**, mediante una clave que incluye el instante, argumento, nivel y número de Prestige Layers. No conserva resultados entre instantes virtuales distintos.
+Con `UI=0` y `CACHE_PRESTIGE=1`, el simulador reutiliza el último cálculo
+cuando siguen iguales el reloj interno, el nivel, los modificadores y
+los valores relevantes de las capas. Cada llamada recibe su propio array
+de recompensas. Así, una compra recursiva puede poner una recompensa a
+cero sin cambiar el resultado de consultas posteriores. Si corresponde,
+una consulta satisfecha desde la caché vuelve a ejecutar la actualización
+de Ascension.
 
 ```bash
 git pull
@@ -156,9 +162,9 @@ Para comparar automáticamente rendimiento y hash completo:
 HOURS=0.5 REPEATS=3 node tools/compare-cache.js
 ```
 
-**Referencia local (Node 22, desde el mismo savefile):** 6 horas simuladas, 32,97 s sin caché frente a 26,91 s con caché (**18,4 % de ahorro**); hashes SHA-256 de `a0_0x4acd01` idénticos. También coincidieron durante tres horas (18,81 s frente a 14,80 s). La prueba de 30 minutos está incorporada en `tests/smoke.test.js`.
-
-**Limitación:** la clave no incluye todos los campos mutables de la partida. Aunque los hashes coinciden en los ensayos realizados, no podemos garantizar que todas las combinaciones de automatizaciones y compras sean equivalentes. Por eso sigue siendo opcional y debe desactivarse al hacer validaciones finales de estrategias.
+La prueba de integración con una partida sintética de Armory 17 cubre
+una divergencia que aparecía en la oleada 14.719 con la caché anterior.
+`tools/compare-cache.js` usa la misma semilla aleatoria en las dos variantes.
 
 
 ## Caché experimental de Ascension Points: side effects y reloj interno

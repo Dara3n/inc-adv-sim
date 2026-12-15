@@ -1,5 +1,38 @@
 'use strict';
 
+function layerOnePrestigeCost(value,Decimal) {
+  if(value.sign!==1||value.layer!==1||!(value.mag>=16&&value.mag<9e15))
+    return undefined;
+  const scaled=value.mag*2.5;
+  // Match Decimal.pow10's conversion and preserve its rounding at overflow.
+  if(scaled<309){
+    const power=Math.pow(10,scaled);
+    if(Number.isFinite(power))return Decimal.fromComponents(1,0,power);
+  }
+  return Decimal.fromComponents(1,2,Math.log10(scaled));
+}
+
+function createPrestigeCostCache(calculate) {
+  const capacity=4096;
+  const magnitudes=new Float64Array(capacity);
+  const layers=new Uint8Array(capacity);
+  const costs=new Array(capacity);
+  return function cachedCost(value){
+    const {sign,layer,mag}=value;
+    if(sign!==1||!Number.isFinite(mag)||mag<=0||
+       (layer!==0&&layer!==1&&layer!==2))return calculate(value);
+    // The mask selects a slot. The original component pair decides a hit.
+    const index=((mag*1e8)|0)&(capacity-1);
+    const cost=costs[index];
+    if(cost!==undefined&&magnitudes[index]===mag&&layers[index]===layer)return cost;
+    const computed=calculate(value);
+    magnitudes[index]=mag;
+    layers[index]=layer;
+    costs[index]=computed;
+    return computed;
+  };
+}
+
 /**
  * Independent, headless calculation of available Prestige Points.
  *
@@ -59,21 +92,18 @@ function computeAvailablePrestigePoints(columns, context) {
     rebateExponent=rebateExponent.pow(new Decimal(0.95).pow(trialFactor));
   }
 
-  const statCost=stat=>{
-    if(stat.cmp(zero)<=0)return zero;
-    return stat.pow(new Decimal(2.5)).floor();
-  };
-  // Avoid a hidden native-game call and preserve the original positive
-  // balance test, individual stat checks, and sequential Decimal.plus.
-  function rowPoints(row,onlyPositiveBalance){
-    let points=zero;
-    const balance=columns.decimal(row,0);
-    if(!onlyPositiveBalance || balance.cmp(zero)>0)
-      points=points.plus(balance);
-    for(let stat=1;stat<=statSlots;stat++){
-      const owned=columns.decimal(row,stat);
-      if(owned.cmp(zero)>0)
-        points=points.plus(statCost(owned));
+  const costExponent=new Decimal(2.5);
+  const statCosts=new Array(statSlots);
+  let balance=zero;
+  // Keep the individual costs for the next iteration's additions.
+  function loadRow(row){
+    balance=columns.decimal(row,0);
+    let points=balance.cmp(zero)>0?zero.plus(balance):zero;
+    for(let slot=0;slot<statSlots;slot++){
+      const owned=columns.decimal(row,slot+1);
+      const cost=owned.cmp(zero)>0?owned.pow(costExponent).floor():null;
+      statCosts[slot]=cost;
+      if(cost!==null)points=points.plus(cost);
     }
     return points;
   }
@@ -84,7 +114,7 @@ function computeAvailablePrestigePoints(columns, context) {
 
   let current=zero;
   if(columns.length>0)
-    current=rowPoints(0,true);
+    current=loadRow(0);
   if(progress.cmp(100)>0){
     progress=progress.dividedBy(100)
       .times(current.plus(1).pow(rebateExponent))
@@ -128,15 +158,11 @@ function computeAvailablePrestigePoints(columns, context) {
     if(previous.cmp(50)<0 && i-1>=columns.length)break;
 
     if(i-1<columns.length){
-      previous=previous.plus(columns.decimal(i-1,0));
-      for(let j=1;j<=statSlots;j++){
-        const stat=columns.decimal(i-1,j);
-        if(stat.cmp(zero)>0)
-          previous=previous.plus(statCost(stat));
+      previous=previous.plus(balance);
+      for(const cost of statCosts){
+        if(cost!==null)previous=previous.plus(cost);
       }
-      current=zero;
-      if(i<columns.length)
-        current=rowPoints(i,true);
+      current=i<columns.length?loadRow(i):zero;
     }
     const scale=layerScale(i);
     const denominator=scale.pow(new Decimal(2))
@@ -190,4 +216,4 @@ function canSplitAutoPrestige(rewards,layer,level,options,Decimal) {
   return (enoughLevel||optionEnabled)&&reward.cmp(new Decimal(0))>0;
 }
 
-module.exports={computeAvailablePrestigePoints,canSplitAutoPrestige};
+module.exports={computeAvailablePrestigePoints,canSplitAutoPrestige,layerOnePrestigeCost,createPrestigeCostCache};
