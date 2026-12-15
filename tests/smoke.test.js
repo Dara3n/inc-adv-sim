@@ -7,7 +7,7 @@ const {spawnSync} = require('node:child_process');
 
 const base = path.resolve(__dirname, '..');
 const gameDir = path.join(base, 'incremental-adventures');
-const save = path.join(base, 'save.txt');
+const save = path.resolve(process.env.SAVE_FILE || path.join(base, 'save.txt'));
 const engine = path.join(base, 'simulator', 'ia-native-active.js');
 const required = ['lodash.min.js', 'break_eternity.min.js', 'aes.js', 'gniller-min.js'];
 const fixturesAvailable = fs.existsSync(save) && required.every(file => fs.existsSync(path.join(gameDir, file)));
@@ -89,7 +89,8 @@ test('prestige same-timestamp cache preserves full save state', {skip: !fixtures
       cwd: base, encoding: 'utf8', timeout: 120000,
       env: {
         ...process.env, UI: '0', SAVE: '0', STEP: '1000',
-        LITERALS: '1', HOIST: '1', HASH: '1', CACHE_PRESTIGE: enabled ? '1' : '0'
+        LITERALS: '1', HOIST: '1', HASH: '1', RNG_SEED: process.env.RNG_SEED ?? '8128',
+        CACHE_PRESTIGE: enabled ? '1' : '0'
       }
     });
     assert.equal(result.status, 0, result.stderr || result.stdout);

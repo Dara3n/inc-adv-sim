@@ -27,7 +27,7 @@ for (let i=0; i<repeats; i++) {
     const run = spawnSync(process.execPath,[engine,gameDir,save,hours],{
       cwd:base, encoding:'utf8',timeout:timeoutMs,
       env:{...process.env, UI:'0',SAVE:'0',STEP:'1000',LITERALS:'1',HOIST:'1',
-        HASH:'1',CACHE_PRESTIGE:candidate.cache}
+        RNG_SEED:process.env.RNG_SEED??'8128',HASH:'1',CACHE_PRESTIGE:candidate.cache}
     });
     if (run.error || run.status!==0) {
       console.error('BENCH ERROR ['+candidate.name+']: '+

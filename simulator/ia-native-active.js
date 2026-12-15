@@ -29,6 +29,18 @@ const step = Number(process.env.STEP || 50);
 if (!(step > 0) || !Number.isFinite(step)) throw new Error('STEP must be a positive finite number');
 if (hoursList.some(h => !Number.isFinite(h) || h < 0)) throw new Error('Hours must be finite nonnegative numbers');
 
+function simulationMath(seed) {
+  if (seed === undefined) return Math;
+  if (!/^\d+$/.test(seed) || Number(seed) > 0xffffffff)
+    throw new Error('RNG_SEED must be an unsigned 32-bit integer');
+  let state = Number(seed);
+  const multiply = Math.imul;
+  return Object.create(Math, {random: {value() {
+    state = (multiply(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  }}});
+}
+
 const noop = () => {};
 const element = new Proxy(function() {}, {
   get(target, key) {
@@ -42,7 +54,8 @@ const element = new Proxy(function() {}, {
   set() { return true; }
 });
 const battlefield = {style: {display: ''}};
-const timers = [];
+let timerCount = 0;
+const scheduleTimer = () => ++timerCount;
 const context = directContext ? globalThis : vm.createContext(vm.constants.DONT_CONTEXTIFY);
 const browserStubs = {
   console: { ...console, log: console.log.bind(console) },
@@ -59,11 +72,11 @@ const browserStubs = {
   },
   navigator: {userAgent: 'node'},
   location: {href: 'https://example.com', hostname: 'example.com'},
+  kongregate: {stats: {submit: noop}, services: {isGuest: () => true, resizeGame: noop}},
   localStorage: {getItem: () => null, setItem: noop, removeItem: noop},
-  setInterval: (f, t) => { timers.push([f, t]); return timers.length; },
-  setTimeout: (f, t) => { timers.push([f, t]); return timers.length; },
+  setInterval: scheduleTimer, setTimeout: scheduleTimer,
   clearInterval: noop, clearTimeout: noop, addEventListener: noop,
-  performance, Date, Math
+  performance, Date, Math: simulationMath(process.env.RNG_SEED)
 };
 if (directContext) {
   // Node's navigator accessor is readonly under Node.js 22.
@@ -77,11 +90,37 @@ if (directContext) {
 context.window = context;
 context.self = context;
 
-const gameFilename = process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.MULTIBUY_OLD_COST === '1' ? 'gniller-multibuy-cost-reuse.js' : process.env.RESET_SEED_HOIST === '1' ? 'gniller-reset-seed-hoist.js' : process.env.TABLE_KEYS_ONCE === '1' ? 'gniller-buyer-budget-keys.js' : process.env.BUY_BUDGET_HOIST === '1' ? 'gniller-buyer-budget-hoist.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
+const soaPrestige=process.env.SOA_PRESTIGE_CORE==='1';
+const soaResetCounts=process.env.SOA_RESET==='1'?{manual:0,auto:0,manualCores:0,autoCores:0}:null;
+const readLivePrestigeColumns=soaResetCounts?
+  require('../kernel/prestige-columns.js').createLivePrestigeColumns():null;
+if(soaPrestige&&(!soaResetCounts||process.env.NO_PANEL!=='1'))
+  throw new Error('SOA_PRESTIGE_CORE=1 requires SOA_RESET=1 and NO_PANEL=1');
+if(soaResetCounts){
+  if(process.env.UI!=='0'||process.env.SKIP_PRESTIGE_UI!=='1'||
+     process.env.RESET_SLICE_PATH||process.env.MULTIBUY_OLD_COST==='1'||
+     process.env.BUY_PROFILE==='1'||process.env.EVENT_PROFILE==='1')
+    throw new Error('SOA_RESET=1 requires UI=0, SKIP_PRESTIGE_UI=1 and compatible source flags');
+  const {resetLivePrestigeRows}=require('../kernel/prestige-columns.js');
+  context.__soaPrestigeReset=(mode,...args)=>{
+    const applied=resetLivePrestigeRows(mode,...args,readLivePrestigeColumns);
+    if(applied)soaResetCounts[mode]++;
+    return applied;
+  };
+}
+const gameFilename = soaResetCounts ? 'gniller-soa-reset.js' : process.env.UPPER_REWARD_PATH ? 'gniller-reset-upper-reward-probe.js' : process.env.RESET_SLICE_PATH ? 'gniller-reset-slice-probe.js' : process.env.BUY_PROFILE === '1' ? 'gniller-buy-probe.js' : process.env.MULTIBUY_OLD_COST === '1' ? 'gniller-multibuy-cost-reuse.js' : process.env.RESET_SEED_HOIST === '1' ? 'gniller-reset-seed-hoist.js' : process.env.TABLE_KEYS_ONCE === '1' ? 'gniller-buyer-budget-keys.js' : process.env.BUY_BUDGET_HOIST === '1' ? 'gniller-buyer-budget-hoist.js' : process.env.BUY_COST_HOIST === '1' ? 'gniller-buyer-cost-hoist.js' : process.env.BUYER_MEMO === '1' ? 'gniller-buyer-memo.js' : process.env.FAST_INVERSE === '1' ? 'gniller-fast-inverse.js' : process.env.EVENT_PROFILE === '1' ? 'gniller-event-probe.js' : process.env.SKIP_PRESTIGE_UI === '1' ? 'gniller-no-prestige-ui.js' : process.env.BONUS_REUSE === '1' ? 'gniller-reuse-bonus.js' : process.env.SCALE === '1' ? 'gniller-scale.js' : process.env.DENOM === '1' ? 'gniller-denom.js' : process.env.HOIST === '1' ? 'gniller-hoist.js' : process.env.LITERALS === '1' ? 'gniller-literals.js' : 'gniller-min.js';
 if (process.env.MULTIBUY_OLD_COST === '1' &&
     (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
   throw new Error('MULTIBUY_OLD_COST=1 requires SKIP_PRESTIGE_UI=1 and UI=0');
 }
+if (process.env.UPPER_REWARD_PATH && !process.env.RESET_SLICE_PATH)
+  throw Error('UPPER_REWARD_PATH requires RESET_SLICE_PATH');
+if (process.env.RESET_SLICE_PATH && (
+    process.env.UI !== '0'||process.env.SKIP_PRESTIGE_UI !== '1'||
+    process.env.RESET_SEED_HOIST !== '1'||
+    process.env.MULTIBUY_OLD_COST === '1'||
+    process.env.BUY_PROFILE === '1'||process.env.EVENT_PROFILE === '1'))
+  throw Error('RESET_SLICE_PATH requires UI=0, SKIP_PRESTIGE_UI=1, RESET_SEED_HOIST=1 and nonconflicting modes');
 if (process.env.RESET_SEED_HOIST === '1' &&
     (process.env.SKIP_PRESTIGE_UI !== '1' || process.env.UI !== '0')) {
   throw new Error('RESET_SEED_HOIST=1 requires SKIP_PRESTIGE_UI=1 and UI=0');
@@ -112,8 +151,36 @@ if (process.env.SKIP_PRESTIGE_UI === '1' && process.env.UI !== '0') {
   throw new Error('SKIP_PRESTIGE_UI=1 requires UI=0 because the generated engine omits progress text updates');
 }
 const decimalFilename = process.env.FAST_MUL === '1' ? 'break_eternity-fastmul.min.js' : 'break_eternity.min.js';
+const fastCostLayer1=process.env.FAST_COST_LAYER1==='1';
+const fastCostLayer2=process.env.FAST_COST_LAYER2==='1';
+const cacheStatCosts=process.env.CACHE_STAT_COST==='1';
+const fastDecimalComparison=process.env.FAST_DECIMAL_CMP==='1';
+const fastDecimalConstructor=process.env.FAST_DECIMAL_CTOR==='1';
+const fastDecimalComponents=process.env.FAST_DECIMAL_COMPONENTS==='1';
+const fastDecimalPower=process.env.FAST_DECIMAL_POW==='1';
+const stripAscensionProgress=process.env.NO_ASCENSION_PROGRESS==='1';
+const cacheRewardFactors=process.env.CACHE_REWARD_FACTORS==='1';
+if(stripAscensionProgress&&process.env.UI!=='0')
+  throw new Error('NO_ASCENSION_PROGRESS=1 requires UI=0');
+if(cacheRewardFactors&&process.env.UI!=='0')
+  throw new Error('CACHE_REWARD_FACTORS=1 requires UI=0');
+const headlessOptimizations=require('./headless-optimizations.js');
 for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename]) {
   let code = fs.readFileSync(path.join(sourceDir, filename), 'utf8');
+  if(filename===decimalFilename&&(fastCostLayer1||cacheStatCosts||fastDecimalComparison||
+     fastDecimalConstructor||fastDecimalComponents||fastDecimalPower||cacheRewardFactors)&&
+     createHash('sha256').update(code).digest('hex')!=='43487447fa19802455b3f74abb787bf5ffafc02a4656b837e00eef62fa3b78e0')
+    throw new Error('The selected Decimal optimization requires the verified Decimal library');
+  if(filename===decimalFilename&&fastDecimalComparison)
+    code=headlessOptimizations.optimizeDecimalComparison(code);
+  if(filename===decimalFilename&&fastDecimalConstructor)
+    code=headlessOptimizations.optimizeDecimalConstruction(code);
+  if(filename===decimalFilename&&fastDecimalComponents)
+    code=headlessOptimizations.optimizeDecimalComponents(code);
+  if(filename===decimalFilename&&fastDecimalPower)
+    code=headlessOptimizations.optimizeDecimalPower(code);
+  if(filename===decimalFilename&&cacheRewardFactors)
+    code=headlessOptimizations.reuseHundredth(code);
   if (filename === decimalFilename && process.env.FAST !== '0') {
     code = code.replace(
       'return null!=r&&"undefined"!=typeof Symbol&&r[Symbol.hasInstance]?!!r[Symbol.hasInstance](t):t instanceof r',
@@ -127,15 +194,27 @@ for (const filename of ['lodash.min.js', decimalFilename, 'aes.js', gameFilename
     if (!code.includes(before)) throw new Error('Unsupported Decimal library version');
     code = code.replace(before, after);
   }
-  // Experimental exact-component shortcut for large positive layer-2
-  // Decimal values in the stat-cost x^2.5 formula. Keep all other cases
-  // (including small/negative/NaN) on the original code path.
-  if (filename === gameFilename && process.env.FAST_COST_LAYER2 === '1') {
+  if(filename===gameFilename&&cacheRewardFactors)
+    code=headlessOptimizations.reuseRewardFactors(code);
+  if(filename===gameFilename&&stripAscensionProgress)
+    code=headlessOptimizations.removeAscensionProgress(code);
+  if (filename === gameFilename && (fastCostLayer1||fastCostLayer2||cacheStatCosts)) {
     const originalCost = 'function getPrestigePointsFromStatUpgrades(_0x11d179){if(_0x11d179["cmp"](a0_0x4dab4d)<=0x0)return a0_0x4dab4d;return _0x11d179["pow"](prestigePointsToStatsExponent)["floor"]();}';
-    const optimizedCost = 'function getPrestigePointsFromStatUpgrades(_0x11d179){if(_0x11d179["cmp"](a0_0x4dab4d)<=0x0)return a0_0x4dab4d;if(_0x11d179.layer===2&&Number.isFinite(_0x11d179.mag)&&_0x11d179.mag>=16)return Decimal.fromComponents(1,2,_0x11d179.mag+Math.log10(2.5));return _0x11d179["pow"](prestigePointsToStatsExponent)["floor"]();}';
+    const {layerOnePrestigeCost,createPrestigeCostCache}=require('../kernel/prestige-rewards.js');
+    const layerOneSource=fastCostLayer1?
+      layerOnePrestigeCost.toString():'';
+    const costName=cacheStatCosts?'_calculatePrestigeStatCost':'getPrestigePointsFromStatUpgrades';
+    const optimizedCost=layerOneSource+'function '+costName+'(_0x11d179){'+
+      (fastCostLayer1?'const _layerOneCost=layerOnePrestigeCost(_0x11d179,Decimal);if(_layerOneCost!==undefined)return _layerOneCost;':'')+
+      'if(_0x11d179["cmp"](a0_0x4dab4d)<=0x0)return a0_0x4dab4d;'+
+      (fastCostLayer2?'if(_0x11d179.layer===2&&Number.isFinite(_0x11d179.mag)&&_0x11d179.mag>=16)return Decimal.fromComponents(1,2,_0x11d179.mag+Math.log10(2.5));':'')+
+      'return _0x11d179["pow"](prestigePointsToStatsExponent)["floor"]();}';
+    const cacheSource=cacheStatCosts?createPrestigeCostCache.toString()+
+      'var _prestigeStatCosts;function getPrestigePointsFromStatUpgrades(value){'+
+      'return (_prestigeStatCosts??=createPrestigeCostCache(_calculatePrestigeStatCost))(value);}':'';
     if (code.split(originalCost).length !== 2)
       throw new Error('Unsupported game source: stat-cost x^2.5 formula changed');
-    code = code.replace(originalCost, optimizedCost);
+    code = code.replace(originalCost, optimizedCost+cacheSource);
   }
   try {
     runGame(code, context, {filename: 'game-module.js', timeout: 5000});
@@ -156,24 +235,61 @@ context.Date = class extends Date {
 };
 runGame('a0_0x590426()', context, {timeout: 10000});
 runGame(
-  'var kongregate={stats:{submit:()=>{}},services:{isGuest:()=>true}};' +
   'var virtualNow=a0_0x4acd01.lastTimeStamp;a0_0x3ae7dd=()=>virtualNow;',
   context
 );
 
-// Experimental same-timestamp prestige cache. Check the full state hash when testing.
-// This is not a general memoization: it assumes repeated calls during a tick
-// have identical prestige inputs. The cache holds only the latest result.
-if (process.env.CACHE_PRESTIGE === '1') {
-  runGame(`var _originalPrestige=getAvailablePrestigePoints;
-    var _prestigeCache={key:null,value:null,hits:0,misses:0};
+// The reward snapshot catches recursive purchases and resets within a tick.
+// With Prestige rows present, the query can also refresh Ascension statistics.
+// Replay that callback on cache hits. The UI writes target headless stubs.
+if (process.env.CACHE_PRESTIGE === '1' && process.env.UI === '0') {
+  runGame(String.raw`
+    const _originalPrestige=getAvailablePrestigePoints;
+    let _lastPrestigeQuery=null;
+    function _prestigeRowsMatch(rows,slots,cells){
+      let index=0;
+      for(let i=0;i<rows.length;i++){
+        const row=rows[i];
+        if(row?.[18]!==cells[index++])return false;
+        for(let slot=0;slot<=slots;slot++){
+          if(row?.[slot]!==cells[index++])return false;
+        }
+      }
+      return true;
+    }
     getAvailablePrestigePoints=function(arg=false){
-      const p=a0_0x4acd01.prestige;
-      const key=virtualNow+':'+arg+':'+a0_0x4acd01.level+':'+(p?.length||0);
-      if(_prestigeCache.key===key){_prestigeCache.hits++;return _prestigeCache.value;}
-      _prestigeCache.misses++;
+      const state=a0_0x4acd01,rows=state.prestige,asc=state.ascension;
+      const discount=a0_0x4f0515,base=a0_0xf14d60,growth=a0_0x1ffbfd;
+      if(!rows||!state.trials||growth==null||
+         (asc!==undefined&&(discount==null||base==null)))return _originalPrestige(arg);
+      const armory=state.armory?.[17];
+      const armoryActive=a0_0x25ccc6||a0_0x49fb58[17]==1;
+      if(!armoryActive&&armory!==undefined&&armory!=0)return _originalPrestige(arg);
+      const slots=armoryActive?1:5;
+      const level=state.level,clock=state.tickClock,trial=state.trials[5];
+      const debug=typeof gdbg!=="undefined";
+      const previous=_lastPrestigeQuery;
+      if(previous&&previous.clock===clock&&previous.level===level&&
+         previous.length===rows.length&&previous.slots===slots&&previous.armory===armory&&
+         previous.asc===asc&&previous.discount===discount&&previous.base===base&&
+         previous.growth===growth&&previous.trial===trial&&previous.debug===debug&&
+         _prestigeRowsMatch(rows,slots,previous.cells)){
+        if(!arg&&(a0_0x5ddff0||state.ascentionStartTime==clock))getAvailableAscensionPoints();
+        return previous.value.slice();
+      }
+      const length=rows.length;
+      // The game replaces Decimal slots on writes. Keep their references
+      // and the timestamp values, independently of the mutable row arrays.
+      const cells=new Array(length*(slots+2));
+      let index=0;
+      for(let i=0;i<length;i++){
+        const row=rows[i];
+        cells[index++]=row?.[18];
+        for(let slot=0;slot<=slots;slot++)cells[index++]=row?.[slot];
+      }
       const value=_originalPrestige(arg);
-      _prestigeCache.key=key;_prestigeCache.value=value;
+      // The buyer zeroes entries in the result after granting Prestige.
+      _lastPrestigeQuery={clock,level,length,slots,armory,asc,discount,base,growth,trial,cells,debug,value:value.slice()};
       return value;
     };`, context);
 }
@@ -186,31 +302,45 @@ if (process.env.CACHE_ASCENSION === '1') {
   runGame(String.raw`
     var _originalAscensionPoints = getAvailableAscensionPoints;
     var _ascensionCache = {key: null, value: null, effects: [], hits: 0, misses: 0};
+    function _canCacheAscension(state) {
+      // Recompute during recovery and Transcension, where the query reads or changes more state.
+      return state.transcension === undefined && Array.isArray(state.trials) &&
+        state.finishedAscensionRecovery && a0_0x1ffbfd != null &&
+        typeof availablePrestigePoints !== 'undefined';
+    }
+    function _captureAscensionEffects(effects) {
+      const updater = a0_0xe80cf6;
+      let depth = 0;
+      a0_0xe80cf6 = (stat, value) => {
+        // The original updater will replay its own recursive calls on a cache hit.
+        if (depth++ === 0) effects.push([stat, value]);
+        try { return updater(stat, value); }
+        finally { depth--; }
+      };
+      try { return _originalAscensionPoints(); }
+      finally { a0_0xe80cf6 = updater; }
+    }
     getAvailableAscensionPoints = function() {
       const state = a0_0x4acd01;
       const asc = state.ascension;
-      const key = state.tickClock + ':' + (state.prestige?.length || 0) +
+      if (!_canCacheAscension(state)) return _originalAscensionPoints();
+      const inputs = JSON.stringify([availablePrestigePoints.length, state.ascentionStartTime,
+        state.lastAutoUnlockTime, typeof state.stats?.[23], state.stats?.[23], a0_0x1ffbfd,
+        state.trials.slice(2, 9), asc?.map(row => [row[10], row[11], row[13]])]);
+      const key = inputs + ':' + state.tickClock + ':' + (state.prestige?.length || 0) +
         ':' + state.level + ':' + (state.highestAscensionLevel?.toString() || '') +
         ':' + (state.finishedAscensionRecovery || false) +
         ':' + (asc ? asc.map(a => [a[0]?.toString(), a[1]?.toString(), a[9]].join(',')).join('|') : '');
       if (_ascensionCache.key === key) {
         _ascensionCache.hits++;
         for (const [stat, value] of _ascensionCache.effects) a0_0xe80cf6(stat, value);
-        a0_0x2d8d76 = _ascensionCache.value;
-        return _ascensionCache.value;
+        return a0_0x2d8d76 = _ascensionCache.value.slice();
       }
       _ascensionCache.misses++;
-      const updater = a0_0xe80cf6;
       const effects = [];
-      a0_0xe80cf6 = (stat, value) => {
-        effects.push([stat, value]);
-        return updater(stat, value);
-      };
-      let value;
-      try { value = _originalAscensionPoints(); }
-      finally { a0_0xe80cf6 = updater; }
+      const value = _captureAscensionEffects(effects);
       _ascensionCache.key = key;
-      _ascensionCache.value = value;
+      _ascensionCache.value = value.slice();
       _ascensionCache.effects = effects;
       return value;
     };
@@ -230,47 +360,52 @@ if (process.env.CACHE_ASCENSION_FAST === '1') {
       Object.is(d.layer, part[1]) && Object.is(d.mag, part[2]);
     getAvailableAscensionPoints = function() {
       const state = a0_0x4acd01, asc = state.ascension, old = _ascensionCache.snapshot;
+      if (!_canCacheAscension(state)) return _originalAscensionPoints();
+      const availableLayers=availablePrestigePoints.length;
+      const bestLayer=state.stats?.[23], growth=a0_0x1ffbfd;
       let hit = old !== null &&
+        old.availableLayers === availableLayers &&
+        Object.is(old.bestLayer,bestLayer) && old.growth === growth &&
+        Object.is(old.startTime,state.ascentionStartTime) &&
+        Object.is(old.lastUnlock,state.lastAutoUnlockTime) &&
         old.clock === state.tickClock &&
         old.plen === (state.prestige?.length || 0) &&
         _ascPartEqual(state.level, old.level) &&
         _ascPartEqual(state.highestAscensionLevel, old.highest) &&
-        old.recovery === (state.finishedAscensionRecovery || false) &&
         old.asc.length === (asc?.length || 0);
+      if (hit) {
+        for(let j=2;j<9;j++){
+          if(!Object.is(state.trials[j],old.trials[j-2])) { hit=false; break; }
+        }
+      }
       if (hit) {
         for (let j = 0; j < old.asc.length; j++) {
           const a = asc[j], p = old.asc[j];
           if (!_ascPartEqual(a[0], p[0]) ||
               !_ascPartEqual(a[1], p[1]) ||
-              !Object.is(a[9], p[2])) { hit = false; break; }
+              !Object.is(a[9], p[2]) || !Object.is(a[10], p[3]) ||
+              !Object.is(a[11], p[4]) || !Object.is(a[13], p[5])) { hit = false; break; }
         }
       }
       if (hit) {
         _ascensionCache.hits++;
         for (const [stat, value] of _ascensionCache.effects) a0_0xe80cf6(stat, value);
-        a0_0x2d8d76 = _ascensionCache.value;
-        return _ascensionCache.value;
+        return a0_0x2d8d76 = _ascensionCache.value.slice();
       }
       _ascensionCache.misses++;
       // Capture the pre-call key: the original query itself has side effects.
       const snapshotBeforeCall = {
+        availableLayers,bestLayer,growth,startTime:state.ascentionStartTime,
+        lastUnlock:state.lastAutoUnlockTime,trials:state.trials.slice(2,9),
         clock: state.tickClock, plen: state.prestige?.length || 0,
         level: _ascPart(state.level),
         highest: _ascPart(state.highestAscensionLevel),
-        recovery: state.finishedAscensionRecovery || false,
-        asc: asc ? asc.map(a => [_ascPart(a[0]), _ascPart(a[1]), a[9]]) : []
+        asc: asc ? asc.map(a => [_ascPart(a[0]), _ascPart(a[1]), a[9], a[10], a[11], a[13]]) : []
       };
-      const updater = a0_0xe80cf6;
       const effects = [];
-      a0_0xe80cf6 = (stat, value) => {
-        effects.push([stat, value]);
-        return updater(stat, value);
-      };
-      let value;
-      try { value = _originalAscensionPoints(); }
-      finally { a0_0xe80cf6 = updater; }
+      const value = _captureAscensionEffects(effects);
       _ascensionCache.snapshot = snapshotBeforeCall;
-      _ascensionCache.value = value;
+      _ascensionCache.value = value.slice();
       _ascensionCache.effects = effects;
       return value;
     };
@@ -455,9 +590,9 @@ if (process.env.BUY_WAVE_PROFILE === '1') {
 const snapshot = () => runGame(
   '({clock:a0_0x4acd01.tickClock,' +
   'floor:String(a0_0x4acd01.floor),' +
-  'PL:a0_0x4acd01.prestige.length,' +
+  'PL:a0_0x4acd01.prestige?.length??0,' +
   'AP:getAvailableAscensionPoints().map(String),' +
-  'ascension:a0_0x4acd01.ascension.map(a=>[String(a[0]),String(a[1]),a[9]])})',
+  'ascension:a0_0x4acd01.ascension?.map(a=>[String(a[0]),String(a[1]),a[9]])??[]})',
   context
 );
 if (process.env.UI === '0') runGame('a0_0x4b9c79=()=>{};', context);
@@ -476,6 +611,17 @@ if (process.env.NO_STATS_PANEL === '1') {
   // Only UI DOM and its ephemeral throttling timestamp are written by this
   // function in the validated game version. Save fields are unchanged.
   runGame('a0_0x2e88f3=()=>{};',context);
+}
+if(soaPrestige){
+  const {tryLivePrestigeCore}=require('../kernel/prestige-transition.js');
+  context.__soaPrestigeCore=(mode,upper,...args)=>{
+    const applied=tryLivePrestigeCore(mode,upper,...args,readLivePrestigeColumns);
+    if(applied){
+      if(upper>0)soaResetCounts[mode]++;
+      soaResetCounts[mode+'Cores']++;
+    }
+    return applied;
+  };
 }
 battlefield.style.display = runGame("a0_0x50e7('0x149')", context);
 
@@ -526,6 +672,7 @@ const buyProfile = () => runGame(`
 `, context);
 const benchRecord = record => ({
   ...record,
+  ...(soaResetCounts ? {soaResets:soaResetCounts} : {}),
   ...(process.env.HASH === '1' ? {stateSHA256: stateHash()} : {}),
   ...(process.env.HASH_CORE === '1' ? {coreSHA256: coreStateHash()} : {}),
   ...(process.env.EVENT_PROFILE === '1' ? {eventProfile: eventProfile()} : {}),
@@ -557,48 +704,126 @@ if (process.env.BUY_TRACE_PATH) {
   const limit = Number(process.env.BUY_TRACE_MAX || '10000');
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000000)
     throw new Error('BUY_TRACE_MAX must be an integer in [1,1000000]');
-  const fd = fs.openSync(path.resolve(process.env.BUY_TRACE_PATH), 'w');
   const full = process.env.BUY_TRACE_FULL === '1';
   const beforeEnabled = process.env.BUY_TRACE_BEFORE === '1';
-  if (beforeEnabled && !full)
-    throw new Error('BUY_TRACE_BEFORE=1 requires BUY_TRACE_FULL=1');
+  const detail = Number(process.env.BUY_TRACE_STATE_EVENT || '0');
+  if(!Number.isInteger(detail)||detail<0||detail>limit)
+    throw new Error('BUY_TRACE_STATE_EVENT must be between zero and BUY_TRACE_MAX');
+  const fd = fs.openSync(path.resolve(process.env.BUY_TRACE_PATH), 'w');
   let written = 0;
-  context.__buyerTraceEmit = (virtualTime, clock, argsText, stateText, beforeText) => {
+  context.__buyerTraceEmit = (virtualTime, clock, argsText, stateText, beforeText, calls, maxDepth) => {
     written++;
     const record = {
       event: written,
       virtualNow: virtualTime,
       tickClock: clock,
       args: argsText,
+      calls,
+      maxDepth,
       sha256: hashText(stateText)
     };
-    if (full) record.state = JSON.parse(stateText);
+    const includeState=full||written===detail;
+    if (includeState) record.state = JSON.parse(stateText);
     if (beforeEnabled && beforeText) {
       record.beforeSHA256 = hashText(beforeText);
-      record.beforeState = JSON.parse(beforeText);
+      if(includeState)record.beforeState = JSON.parse(beforeText);
     }
     fs.writeSync(fd, JSON.stringify(record) + '\n');
   };
   const script = String.raw`
-    var _buyerTraceDepth = 0, _buyerTraceRoots = 0;
+    var _buyerTraceDepth = 0, _buyerTraceRoots = 0, _buyerTraceCalls = 0, _buyerTraceMaxDepth = 0;
     var _originalBuyerForTrace = a0_0x1ee8cf;
     a0_0x1ee8cf = function(...args) {
       const root = _buyerTraceDepth++ === 0;
-      const traceThis = root && _buyerTraceRoots < __TRACE_LIMIT__;
-      const before = traceThis && __TRACE_BEFORE__
+      const traceThis = _buyerTraceRoots < __TRACE_LIMIT__;
+      if (traceThis) {
+        if (root) { _buyerTraceCalls = 0; _buyerTraceMaxDepth = 0; }
+        _buyerTraceCalls++;
+        _buyerTraceMaxDepth = Math.max(_buyerTraceMaxDepth, _buyerTraceDepth);
+      }
+      const before = traceThis && root && __TRACE_BEFORE__
         ? JSON.stringify(a0_0x4acd01) : null;
       try { return _originalBuyerForTrace.apply(this, args); }
       finally {
         _buyerTraceDepth--;
         if (root && ++_buyerTraceRoots <= __TRACE_LIMIT__) {
           __buyerTraceEmit(virtualNow, a0_0x4acd01.tickClock,
-            JSON.stringify(args), JSON.stringify(a0_0x4acd01),before);
+            JSON.stringify(args), JSON.stringify(a0_0x4acd01),before,
+            _buyerTraceCalls, _buyerTraceMaxDepth);
         }
       }
     };
   `.replaceAll('__TRACE_LIMIT__', String(limit)).replace('__TRACE_BEFORE__', beforeEnabled?'true':'false');
   runGame(script, context);
   buyerTrace = {close() { fs.closeSync(fd); }, get written() { return written; }};
+}
+
+// Diagnostic-only: snapshots at the EXACT lower-row reset-loop boundary.
+// This does not replace the game engine. Every JSONL record contains real
+// Prestige state data: keep it private, and never commit the output.
+let resetSliceProbe=null;
+if(process.env.RESET_SLICE_PATH){
+  const limit=Number(process.env.RESET_SLICE_MAX||'80');
+  if(!Number.isInteger(limit)||limit<1||limit>20000)
+    throw Error('RESET_SLICE_MAX must be between 1 and 20000');
+  const fd=fs.openSync(path.resolve(process.env.RESET_SLICE_PATH),'w');
+  let recorded=0;
+  function collect(rows){
+    return {
+      rows:JSON.parse(JSON.stringify(rows)),
+      components:rows.map((r,i)=>{
+        if(!Array.isArray(r)||r.length<19)
+          throw Error('Unexpected prestige row '+i);
+        return Array.from({length:6},(_,j)=>{
+          const d=r[j];
+          if(!d||typeof d.sign!=='number'||
+             typeof d.layer!=='number'||typeof d.mag!=='number')
+            throw Error('Non-Decimal prestige slot '+i+':'+j);
+          return {sign:d.sign,layer:d.layer,mag:d.mag};
+        });
+      })
+    };
+  }
+  context.__resetSliceStart=(_mode,_upper,rows)=>
+    recorded<limit?Object.assign(collect(rows),{
+      upperFlagDefined:typeof rows[_upper]?.[16]!=='undefined'
+    }):null;
+  context.__resetSliceFinish=(mode,upper,before,rows)=>{
+    if(before===null||recorded>=limit)return;
+    const after=collect(rows);
+    recorded++;
+    fs.writeSync(fd,JSON.stringify({
+      event:recorded,mode,upper,before,after
+    })+'\n');
+  };
+  const upperFd=process.env.UPPER_REWARD_PATH?
+    fs.openSync(path.resolve(process.env.UPPER_REWARD_PATH),'w'):null;
+  if(upperFd!==null){
+    let upperRecorded=0;
+    context.__upperRewardStart=(mode,upper,reward,rows)=>{
+      if(upperRecorded>=limit)return null;
+      if(mode!=='auto'&&mode!=='manualExisting')
+        throw Error('Unsupported upper reward mode');
+      return {
+        before:collect(rows),
+        reward:{sign:reward.sign,layer:reward.layer,mag:reward.mag}
+      };
+    };
+    context.__upperRewardFinish=(mode,upper,token,rows)=>{
+      if(token===null||upperRecorded>=limit)return;
+      const after=collect(rows);
+      upperRecorded++;
+      fs.writeSync(upperFd,JSON.stringify({
+        event:upperRecorded,mode,upper,
+        reward:token.reward,timestamp:rows[upper][18],
+        before:token.before,after
+      })+'\n');
+    };
+  }
+  resetSliceProbe={close(){
+    fs.closeSync(fd);
+    if(upperFd!==null)fs.closeSync(upperFd);
+  }};
 }
 
 const start = performance.now();
@@ -622,3 +847,4 @@ for (const hours of hoursList) {
   })));
 }
 if (buyerTrace) buyerTrace.close();
+if (resetSliceProbe) resetSliceProbe.close();
